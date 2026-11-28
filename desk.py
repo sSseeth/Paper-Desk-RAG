@@ -746,11 +746,18 @@ def main(argv=None):
                     help="Skip the slippage and IV-haircut grid.")
     bt.add_argument("--skip-walk-forward", action="store_true",
                     help="Skip the chronological out-of-sample split.")
+    bt.add_argument("--timeframe", default=None,
+                    help="Bar size for --fetch and for short-term research: "
+                         "1Min, 5Min, 15Min, 1Hour, or 1Day. "
+                         "The default is 1Day. --strategies short defaults to 5Min when this "
+                         "is omitted. 1Min over several years is about five times the pages.")
     bt.add_argument("--strategies", default=None,
                     help="RESEARCH candidates: all, shipped, momentum, trend, dual, "
-                         "wheel, stock_timeframe, benchmark, or a comma-separated list of ids. "
+                         "wheel, stock_timeframe, benchmark, short, day, swing, "
+                         "or a comma-separated list of ids. "
                          "Omit this flag for the shipped desk report. "
-                         "Candidates do not change the live strategy.")
+                         "Candidates do not change the live strategy. "
+                         "short, day, and swing are not part of all.")
     bt.add_argument("--fractional", action="store_true",
                     help="RESEARCH. Allow fractional equity shares (Alpaca equities). "
                          "The default is the live whole-share floor. Options stay one contract.")

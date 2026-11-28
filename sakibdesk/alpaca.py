@@ -218,6 +218,39 @@ class MarketData:
             if not tok:
                 return out
 
+    def stock_bars(self, symbols, start, end=None, timeframe="5Min", adjustment="split",
+                   pace=0.0, sleep=time.sleep):
+        """Read-only historical bars for one timeframe.
+
+        `daily_bars` stays split-adjusted daily bars for the live books. This
+        method is the backtest fetch for 1Min, 5Min, 15Min, 1Hour, and 1Day.
+        `pace` seconds are slept between pages so a long fetch stays under the
+        data host's rate limit. 429 responses are still retried by the HTTP
+        client. No trading route is called.
+        """
+        allowed = ("1Min", "5Min", "15Min", "1Hour", "1Day")
+        if timeframe not in allowed:
+            raise ValueError("timeframe must be " + ", ".join(allowed))
+        if adjustment not in ("raw", "split", "dividend", "all"):
+            raise ValueError("adjustment must be raw, split, dividend, or all")
+        out, tok, seen = {}, None, set()
+        while True:
+            p = {"symbols": ",".join(symbols), "timeframe": timeframe, "adjustment": adjustment,
+                 "feed": self.stock_feed, "start": start, "limit": 10000, "sort": "asc"}
+            if end:
+                p["end"] = end
+            if tok:
+                p["page_token"] = tok
+                if pace:
+                    sleep(pace)
+            r = self.http._req("GET", "/v2/stocks/bars", p) or {}
+            for s, bars in (r.get("bars") or {}).items():
+                out.setdefault(s, []).extend(bars)
+            tok = r.get("next_page_token")
+            if not tok or tok in seen:
+                return out
+            seen.add(tok)
+
     def latest_quotes(self, symbols):
         r = self.http._req("GET", "/v2/stocks/quotes/latest", {"symbols": ",".join(symbols), "feed": self.stock_feed})
         return (r or {}).get("quotes", {})

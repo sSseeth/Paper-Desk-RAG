@@ -10,8 +10,21 @@ from datetime import date, timedelta
 
 from sakibdesk.backtest import metrics as M
 from sakibdesk.backtest.data import CredentialsMissing, fetch_cache, load_cache
-from sakibdesk.backtest.candidates import fetch_symbols, resolve_strategies
+from sakibdesk.backtest.candidates import SECTOR_ETFS, fetch_symbols, resolve_strategies
 from sakibdesk.backtest.compare import run_comparison, write_comparison
+from sakibdesk.backtest.intraday import (
+    canonical_timeframe,
+    fetch_intraday_cached,
+    load_intraday,
+)
+from sakibdesk.backtest.shortterm import (
+    Bundle,
+    is_short_request,
+    liquid_symbols,
+    resolve_short,
+    run_short_report,
+    write_short_report,
+)
 from sakibdesk.backtest.engine import BAR_LOOKBACK_DAYS, IN_SAMPLE_FRACTION, run_backtest, split_sessions
 from sakibdesk.backtest.pricing import ENTRY_HALF_SPREAD, STOCK_HALF_SPREAD
 from sakibdesk.backtest.report import (
@@ -275,12 +288,23 @@ def run_cli(root, args):
     haircut = float(args.iv_haircut)
     fractional = bool(getattr(args, "fractional", False))
     dd_reset_flag = bool(getattr(args, "dd_reset", False))
+    strategy_text = getattr(args, "strategies", None)
     try:
-        specs = resolve_strategies(getattr(args, "strategies", None))
+        short_specs = resolve_short(strategy_text) if is_short_request(strategy_text) else None
+        if short_specs is None:
+            specs = resolve_strategies(strategy_text)
+        else:
+            specs = None
+        timeframe = canonical_timeframe(getattr(args, "timeframe", None) or (
+            "5Min" if short_specs is not None else "1Day"))
     except ValueError as exc:
         print(f"backtest refused: {exc}")
         return 2
     names = symbols_for(cfg, specs)
+    if short_specs is not None:
+        for symbol in liquid_symbols(cfg) + list(SECTOR_ETFS):
+            if symbol not in names:
+                names.append(symbol)
 
     if args.fetch:
         warmup = (date.fromisoformat(start) - timedelta(days=BAR_LOOKBACK_DAYS)).isoformat()
@@ -299,8 +323,53 @@ def run_cli(root, args):
         print(f"Cached {sum(written.values())} bars for {len(written)} symbols.")
         if empty:
             print("No bars returned for: " + ", ".join(empty))
+        if short_specs is not None and timeframe != "1Day":
+            print(f"Fetching {timeframe} bars {start} to {end} into {cache_dir}/intraday/{timeframe}")
+            try:
+                intra_written, intra_empty = fetch_intraday_cached(
+                    root, names, start, end, cache_dir, timeframe)
+            except CredentialsMissing as exc:
+                print(str(exc))
+                return 2
+            except Exception as exc:
+                print("Intraday fetch failed: " + redact(str(exc)))
+                return 2
+            print(f"Intraday cache holds {sum(intra_written.values())} bars "
+                  f"for {len(intra_written)} symbols.")
+            if intra_empty:
+                print("No intraday bars for: " + ", ".join(intra_empty))
 
     histories, missing = load_cache(cache_dir, names)
+    if short_specs is not None:
+        intra, intra_missing = ({}, [])
+        if timeframe != "1Day":
+            intra, intra_missing = load_intraday(cache_dir, timeframe, names)
+        bundle = Bundle(histories, intra, timeframe, liquid_symbols(cfg))
+        if "SPY" not in histories:
+            print(f"No cached daily bars in {cache_dir}.")
+            print("The short-term backtest did not run. Nothing was written to the journal.")
+            print(_fetch_hint(start, end, output_dir))
+            return 2
+        spy_days = [day for day in histories["SPY"].dates if start <= day <= end]
+        if len(spy_days) < 2:
+            print("Not enough SPY sessions in the cache for a short-term run.")
+            return 2
+        print(
+            f"RESEARCH short-term {start} to {end} timeframe={timeframe} "
+            f"candidates={len(short_specs)} fractional={fractional} hash={cfg.config_hash}")
+        report = run_short_report(
+            bundle, cfg, short_specs, spy_days, capitals, fractional=fractional,
+            walk_forward=not args.skip_walk_forward)
+        json_path, md_path = write_short_report(output_dir, report)
+        print(f"Wrote {json_path}")
+        print(f"Wrote {md_path}")
+        print(
+            f"Variants tried: {report['variants_tried']} "
+            f"(pre-declared {report['variants']} across {report['families']} families). "
+            "RESEARCH only. The paper journal was not written.")
+        if intra_missing and timeframe != "1Day":
+            print("Intraday cache is missing: " + ", ".join(intra_missing))
+        return 0
     if not histories:
         print(f"No cached bars in {cache_dir}.")
         print("The backtest did not run. Nothing was written to the journal.")

@@ -277,6 +277,13 @@ py desk.py backtest --start 2021-01-04 --end 2026-01-02 --output-dir reports\bac
 py desk.py backtest --start 2021-01-04 --end 2026-01-02 --output-dir reports\research --strategies all --fractional --dd-reset --fetch
 ```
 
+Short-term research is a separate grid (`--strategies short`, or `day`, or `swing`). It does not change the live desk. Day-trading rules are flat by the close. The default bar size for that grid is 5 minutes, because one-minute bars over several years are about five times as many pages. `--timeframe` accepts `1Min`, `5Min`, `15Min`, `1Hour`, or `1Day`. Intraday files go in `data/backtest_cache/intraday/<timeframe>/`. A second `--fetch` resumes after the last cached timestamp. The book is long-only. Accounts under $25,000 are modelled with the US pattern-day-trader limit of 3 day trades in 5 sessions. Costs default to 2 bps per side for ETFs and 5 bps per side for single names, plus the policy overlay, with a 0x / 1x / 2x table.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+py desk.py backtest --start 2021-01-04 --end 2026-01-02 --output-dir reports\short --strategies short --timeframe 5Min --fractional --fetch
+```
+
 `--strategies` is RESEARCH only. `all` runs a pre-declared grid (the shipped desk, a monthly drawdown-reset variant, momentum, index trend, dual momentum, wheel variants, stock-signal timeframes, and buy-and-hold benchmarks) plus a sector-ETF momentum check. It writes `research_comparison.json` and `research_comparison.md`. The ranked table is the out-of-sample result after an in-sample Sharpe choice. It does not change `policy.json`, `watchlist.json`, the config hash, or the live runner. `--fractional` allows fractional equity shares. The default remains whole shares. `--dd-reset` is the research rule that clears the 10% block on the first session of the next month. On `--strategies all` that variant is already in the grid.
 
 `--capital` accepts a comma-separated list. The default list is 100, 300, 500, 1000, 2000, 5000, 10000, 25000, and the configured paper capital. Sizing stays in whole shares, the same floor `stock.size` uses, and a wheel entry is one contract. A name that cannot fund one share, or one contract, plus the policy overlay is skipped and counted at that capital. Slippage stays in basis points, so the dollar slippage scales with the fill. `--books` is `stock`, `wheel`, or `stock,wheel`.
