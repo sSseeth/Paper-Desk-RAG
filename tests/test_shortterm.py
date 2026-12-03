@@ -19,9 +19,12 @@ from sakibdesk.backtest.shortterm import (
     SHORT_GRID,
     Trip,
     allocate_day,
+    calendar_returns,
     connors_signal,
     day_supported,
     donchian_break,
+    extreme_months,
+    extreme_trades,
     grid_counts,
     ibs_signal,
     is_nr7,
@@ -32,9 +35,11 @@ from sakibdesk.backtest.shortterm import (
     run_short_report,
     select_winner,
     session_trips,
+    symbol_contributions,
     symbol_day_trips,
     three_down_signal,
     write_short_report,
+    year_symbol_contributions,
     Bundle,
 )
 from sakibdesk.config import Config
@@ -337,3 +342,73 @@ def test_main_short_argv_matches_the_readme(monkeypatch, tmp_path, capsys):
     assert "pattern-day-trader" in text
     assert os.path.exists(journal) == before
     assert not list(tmp_path.rglob("*.sqlite*"))
+    assert "Where the money came from" in (tmp_path / "reports\\short" / "short_term_report.md").read_text(
+        encoding="utf-8")
+
+
+def test_calendar_returns_mark_the_walk_forward_split():
+    curve = [
+        {"date": "2024-01-15", "equity": 110.0},
+        {"date": "2024-01-31", "equity": 120.0},
+        {"date": "2024-02-15", "equity": 90.0},
+        {"date": "2025-01-10", "equity": 99.0},
+    ]
+    packed = calendar_returns(curve, 100.0, "2024-01-02", oos_start="2024-02-01")
+    months = {row["period"]: row for row in packed["months"]}
+    assert months["2024-01"]["return"] == pytest.approx(0.20)
+    assert months["2024-01"]["pnl"] == pytest.approx(20.0)
+    assert months["2024-01"]["sample"] == "in_sample"
+    assert months["2024-02"]["return"] == pytest.approx(90.0 / 120.0 - 1.0)
+    assert months["2024-02"]["sample"] == "out_of_sample"
+    assert months["2025-01"]["sample"] == "out_of_sample"
+    years = {row["period"]: row for row in packed["years"]}
+    assert years["2024"]["end_equity"] == pytest.approx(90.0)
+    assert years["2024"]["return"] == pytest.approx(-0.10)
+    assert years["2024"]["sample"] == "spans"
+    assert years["2025"]["sample"] == "out_of_sample"
+    assert packed["monthly_equity"][0] == {
+        "date": "2024-01-31", "equity": 120.0, "sample": "in_sample",
+    }
+    best, worst = extreme_months(packed["months"])
+    assert best[0]["period"] == "2024-01"
+    assert worst[0]["period"] == "2024-02"
+    spanning = calendar_returns(
+        [{"date": "2024-01-10", "equity": 110.0}, {"date": "2024-01-20", "equity": 130.0}],
+        100.0, "2024-01-02", oos_start="2024-01-15")
+    assert spanning["months"][0]["sample"] == "spans"
+    assert calendar_returns([], 100.0, "2024-01-02")["months"] == []
+
+
+def test_symbol_contribution_sorts_pnl_and_reports_the_top_share():
+    trades = [
+        {"symbol": "NVDA", "session": "2024-01-02", "closed": "2024-02-01",
+         "pnl": 300.0, "qty": 10, "entry": 100.0},
+        {"symbol": "AMD", "session": "2024-03-01", "closed": "2024-03-15",
+         "pnl": 50.0, "qty": 5, "entry": 20.0},
+        {"symbol": "MU", "session": "2023-06-01", "closed": "2023-07-01",
+         "pnl": -20.0, "qty": 4, "entry": 10.0},
+        {"symbol": "NVDA", "session": "2023-11-01", "closed": "2023-12-01",
+         "pnl": 30.0, "qty": 2, "entry": 50.0},
+        {"symbol": "SKIP", "session": "2024-01-02", "pnl": None, "skipped": True},
+    ]
+    packed = symbol_contributions(trades)
+    assert [row["symbol"] for row in packed["by_symbol"]] == ["NVDA", "AMD", "MU"]
+    assert packed["by_symbol"][0]["pnl"] == pytest.approx(330.0)
+    assert packed["total_pnl"] == pytest.approx(360.0)
+    assert packed["top3"] == ["NVDA", "AMD", "MU"]
+    assert packed["top3_share"] == pytest.approx(1.0)
+    assert packed["by_symbol"][0]["share"] == pytest.approx(330.0 / 360.0)
+    by_year = year_symbol_contributions(trades)
+    nvda_2024 = next(row for row in by_year if row["year"] == "2024" and row["symbol"] == "NVDA")
+    assert nvda_2024["pnl"] == pytest.approx(300.0)
+    mu_2023 = next(row for row in by_year if row["year"] == "2023" and row["symbol"] == "MU")
+    assert mu_2023["pnl"] == pytest.approx(-20.0)
+    best, worst = extreme_trades(trades, count=2)
+    assert best[0]["symbol"] == "NVDA" and best[0]["pnl"] == pytest.approx(300.0)
+    assert best[0]["entry_date"] == "2024-01-02" and best[0]["exit_date"] == "2024-02-01"
+    assert best[0]["return"] == pytest.approx(300.0 / 1000.0)
+    assert worst[0]["symbol"] == "MU"
+    assert len(best) == 2 and len(worst) == 2
+    empty = symbol_contributions([])
+    assert empty["top3_share"] is None
+    assert empty["by_symbol"] == []

@@ -741,8 +741,8 @@ def allocate_day(trips, sessions, capital, fractional, cost_mult, day_trade, ove
             taken.append(today_i)
         busy_until = (trip.session, trip.exit_minute)
         trade = {
-            "symbol": trip.symbol, "session": trip.session, "pnl": round(pnl, 4),
-            "qty": qty, "entry": entry, "exit": exit_px, "side": "day",
+            "symbol": trip.symbol, "session": trip.session, "closed": trip.session,
+            "pnl": round(pnl, 4), "qty": qty, "entry": entry, "exit": exit_px, "side": "day",
         }
         trades.append(trade)
         by_session[trip.session].append(pnl)
@@ -1464,9 +1464,239 @@ def _spy_return(bundle, sessions, capital, fractional, cost_mult, overlay):
     return end / capital - 1.0
 
 
+DETAIL_CAPITAL = 2000.0
+
+
+def _sample(first, last, oos_start):
+    """Mark a calendar period against the walk-forward split."""
+    if not oos_start:
+        return "full"
+    if last < oos_start:
+        return "in_sample"
+    if first >= oos_start:
+        return "out_of_sample"
+    return "spans"
+
+
+def calendar_returns(curve, start_equity, start_date, oos_start=None):
+    """Month and year returns from a session equity curve.
+
+    The baseline is ``start_equity`` before the first session. Each period's
+    return is that period's ending equity divided by the previous period's
+    ending equity, minus one. ``oos_start`` is the first out-of-sample
+    session. A period that ends before it is in-sample, one that starts on
+    or after it is out-of-sample, and one that contains it spans the split.
+    """
+    by_day = {}
+    for point in curve or []:
+        day = point.get("date")
+        equity = point.get("equity")
+        if not day or equity is None:
+            continue
+        by_day[day] = float(equity)
+    days = sorted(by_day)
+
+    def periods(key_fn):
+        groups = {}
+        for day in days:
+            groups.setdefault(key_fn(day), []).append(day)
+        prev = float(start_equity or 0.0)
+        rows = []
+        for key in sorted(groups):
+            span = groups[key]
+            first, last = span[0], span[-1]
+            end = by_day[last]
+            ret = (end / prev - 1.0) if prev else None
+            rows.append({
+                "period": key,
+                "return": ret,
+                "pnl": round(end - prev, 2),
+                "start_equity": round(prev, 2),
+                "end_equity": round(end, 2),
+                "end_date": last,
+                "sample": _sample(first, last, oos_start),
+            })
+            prev = end
+        return rows
+
+    months = periods(lambda day: day[:7])
+    years = periods(lambda day: day[:4])
+    monthly_equity = [
+        {"date": row["end_date"], "equity": row["end_equity"], "sample": row["sample"]}
+        for row in months
+    ]
+    return {"months": months, "years": years, "monthly_equity": monthly_equity,
+            "start_date": start_date, "start_equity": round(float(start_equity or 0.0), 2)}
+
+
+def trade_facts(trades):
+    """Closed trades with an entry date, an exit date, a return, and P&L.
+
+    The return is P&L divided by the entry cost of the shares, when that
+    cost is known. A skipped order is omitted.
+    """
+    rows = []
+    for trade in trades or []:
+        if trade.get("skipped") or trade.get("pnl") is None:
+            continue
+        entry_date = trade.get("session")
+        exit_date = trade.get("closed") or entry_date
+        qty = trade.get("qty") or 0.0
+        entry = trade.get("entry") or 0.0
+        basis = qty * entry
+        ret = (trade["pnl"] / basis) if basis else None
+        rows.append({
+            "symbol": trade.get("symbol") or "UNKNOWN",
+            "entry_date": entry_date,
+            "exit_date": exit_date,
+            "return": ret,
+            "pnl": round(float(trade["pnl"]), 2),
+        })
+    return rows
+
+
+def symbol_contributions(trades):
+    """Total closed-trade P&L by symbol, largest first, and the top-3 share.
+
+    The share is that symbol's P&L divided by the sum of closed-trade P&L.
+    The ratio is omitted when the sum is zero.
+    """
+    totals = {}
+    for row in trade_facts(trades):
+        totals[row["symbol"]] = totals.get(row["symbol"], 0.0) + row["pnl"]
+    total = sum(totals.values())
+    ordered = sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+    rows = []
+    for symbol, pnl in ordered:
+        rows.append({
+            "symbol": symbol,
+            "pnl": round(pnl, 2),
+            "share": (pnl / total) if total else None,
+        })
+    top3_pnl = sum(pnl for _symbol, pnl in ordered[:3])
+    return {
+        "by_symbol": rows,
+        "total_pnl": round(total, 2),
+        "top3": [symbol for symbol, _pnl in ordered[:3]],
+        "top3_pnl": round(top3_pnl, 2),
+        "top3_share": (top3_pnl / total) if total else None,
+    }
+
+
+def year_symbol_contributions(trades):
+    """Closed-trade P&L by exit year and symbol."""
+    totals = {}
+    for row in trade_facts(trades):
+        year = (row.get("exit_date") or "")[:4]
+        key = (year, row["symbol"])
+        totals[key] = totals.get(key, 0.0) + row["pnl"]
+    rows = [
+        {"year": year, "symbol": symbol, "pnl": round(pnl, 2)}
+        for (year, symbol), pnl in totals.items()
+    ]
+    rows.sort(key=lambda item: (item["year"], -item["pnl"], item["symbol"]))
+    return rows
+
+
+def extreme_trades(trades, count=10):
+    """The largest and smallest closed trades by P&L."""
+    rows = trade_facts(trades)
+    ordered = sorted(rows, key=lambda row: (row["pnl"], row["symbol"], row.get("entry_date") or ""))
+    worst = ordered[:count]
+    best = list(reversed(ordered[-count:]))
+    return best, worst
+
+
+def extreme_months(months, count=5):
+    """Best and worst calendar months by the change in marked equity."""
+    rows = [row for row in months or [] if row.get("pnl") is not None]
+    ordered = sorted(rows, key=lambda row: (row["pnl"], row.get("period") or ""))
+    worst = ordered[:count]
+    best = list(reversed(ordered[-count:]))
+    return best, worst
+
+
+def spy_curve(bundle, sessions, capital, fractional, cost_mult, overlay):
+    """Session equity of buy-and-hold SPY, with the same costs as the benchmark.
+
+    The last point subtracts the exit fee so it matches ``_spy_return``.
+    None when SPY has no bar in the window.
+    """
+    hist = bundle.daily.get("SPY")
+    if hist is None or not sessions:
+        return None
+    marks = []
+    for day in sessions:
+        bar = hist.on(day)
+        if bar is None:
+            continue
+        marks.append(bar)
+    if not marks:
+        return None
+    bps = _bps("SPY", ETF_BPS, STOCK_BPS, cost_mult)
+    fee = overlay * cost_mult
+    entry = _fill(marks[0].o, 1, bps)
+    qty = _shares(capital, entry, fractional, fee)
+    if qty <= 0:
+        return [{"date": bar.date, "equity": round(float(capital), 2)} for bar in marks]
+    cash = float(capital) - qty * entry - fee
+    curve = []
+    last = len(marks) - 1
+    for index, bar in enumerate(marks):
+        if index == last:
+            exit_px = _fill(bar.c, -1, bps)
+            equity = cash + qty * exit_px - fee
+        else:
+            equity = cash + qty * bar.c
+        curve.append({"date": bar.date, "equity": round(equity, 2)})
+    return curve
+
+
+def _timing_path(curve, capital, start_date, oos_start, status, total_return):
+    packed = calendar_returns(curve, capital, start_date, oos_start)
+    packed["capital"] = float(capital)
+    packed["status"] = status
+    packed["total_return"] = total_return
+    return packed
+
+
+def _contribution_path(run, capital, oos_start):
+    trades = run.get("trades") or []
+    symbols = symbol_contributions(trades)
+    best, worst = extreme_trades(trades)
+    timing = calendar_returns(run.get("curve"), capital, run.get("start"), oos_start)
+    good, bad = extreme_months(timing["months"])
+    return {
+        "capital": float(capital),
+        "status": run.get("status"),
+        "by_symbol": symbols["by_symbol"],
+        "total_pnl": symbols["total_pnl"],
+        "top3": symbols["top3"],
+        "top3_pnl": symbols["top3_pnl"],
+        "top3_share": symbols["top3_share"],
+        "by_year": year_symbol_contributions(trades),
+        "best_trades": best,
+        "worst_trades": worst,
+        "best_months": good,
+        "worst_months": bad,
+    }
+
+
+def _detail_capitals(anchor):
+    capitals = [float(anchor)]
+    if abs(float(anchor) - DETAIL_CAPITAL) > 1e-6:
+        capitals.append(DETAIL_CAPITAL)
+    return capitals
+
+
 def run_short_report(bundle, cfg, specs, sessions, capitals, fractional=False,
                      overlay=None, walk_forward=True):
-    """Walk-forward the requested short-term specs. Curves are not stored."""
+    """Walk-forward the requested short-term specs.
+
+    Daily equity curves are not stored. The timing block keeps a month-end
+    sample for each headline row and for SPY, on the full window, at the
+    anchor capital and at 2,000.
+    """
     if overlay is None:
         overlay = float(cfg.policy["costs"]["overlay_per_stock_transaction"])
     anchor = float(cfg.policy["capital"]["initial"])
@@ -1576,6 +1806,38 @@ def run_short_report(bundle, cfg, specs, sessions, capitals, fractional=False,
             sensitivity.append(row)
 
     counts = grid_counts()
+    oos_start = parts[1][0] if parts else None
+    detail_caps = _detail_capitals(anchor)
+    timing = []
+    for row in headline:
+        spec = BY_ID.get(row["id"])
+        if spec is None:
+            continue
+        paths = []
+        for capital in detail_caps:
+            run = once(spec, sessions, capital)
+            paths.append(_timing_path(
+                run.get("curve"), capital, sessions[0] if sessions else None, oos_start,
+                run.get("status"), (run.get("metrics") or {}).get("total_return")))
+        timing.append({"id": row["id"], "title": row.get("title"), "paths": paths})
+    spy_paths = []
+    for capital in detail_caps:
+        curve = spy_curve(bundle, sessions, capital, fractional, 1.0, overlay)
+        spy_paths.append(_timing_path(
+            curve, capital, sessions[0] if sessions else None, oos_start,
+            "ok" if curve else "not_run",
+            _spy_return(bundle, sessions, capital, fractional, 1.0, overlay)))
+    timing.append({"id": "spy", "title": "Buy and hold SPY", "paths": spy_paths})
+    contributions = []
+    for row in headline[:5]:
+        spec = BY_ID.get(row["id"])
+        if spec is None:
+            continue
+        paths = []
+        for capital in detail_caps:
+            run = once(spec, sessions, capital)
+            paths.append(_contribution_path(run, capital, oos_start))
+        contributions.append({"id": row["id"], "title": row.get("title"), "paths": paths})
     return {
         "label": "RESEARCH",
         "config_hash": cfg.config_hash,
@@ -1603,6 +1865,8 @@ def run_short_report(bundle, cfg, specs, sessions, capitals, fractional=False,
             "out_of_sample_start": parts[1][0], "out_of_sample_end": parts[1][-1],
         },
         "ranked_oos": headline,
+        "timing": timing,
+        "contributions": contributions,
         "appendix": appendix,
         "sector": sector_rows,
         "cost_sensitivity": sensitivity,
@@ -1640,6 +1904,115 @@ def _verdict(spec, row):
     )
 
 
+def _fmt_month(row):
+    sample = row.get("sample") or "full"
+    return (
+        f"{row.get('period')} {money(row.get('pnl'))} ({pct(row.get('return'))}, {sample})"
+    )
+
+
+def _fmt_trade(row):
+    return (
+        f"| {row.get('symbol')} | {row.get('entry_date')} | {row.get('exit_date')} | "
+        f"{pct(row.get('return'))} | {money(row.get('pnl'))} |"
+    )
+
+
+def _where_section(report):
+    """Full-window calendar returns and the names that produced the P&L."""
+    lines = ["## Where the money came from", ""]
+    lines.append(
+        "Calendar returns use the full requested window and one cold start, "
+        "at the anchor capital and at 2,000. A period is in-sample when it "
+        "ends before the out-of-sample start, out-of-sample when it starts on "
+        "or after that date, and spans when the split falls inside it. The "
+        "ranked table above stays out of sample. Month P&L is the change in "
+        "marked equity. Symbol P&L is closed trades, so the two totals can "
+        "differ by a fee or an open mark.")
+    lines.append("")
+    lines.append("### Calendar years")
+    lines.append("")
+    for block in report.get("timing") or []:
+        lines.append(f"#### {block.get('title')} (`{block.get('id')}`)")
+        lines.append("")
+        for path in block.get("paths") or []:
+            lines.append(f"Capital {money(path.get('capital'))}.")
+            lines.append("")
+            lines.append("| Year | Return | P&L | Sample |")
+            lines.append("| --- | --- | --- | --- |")
+            years = path.get("years") or []
+            if not years:
+                lines.append("| n/a | n/a | n/a | n/a |")
+            for row in years:
+                lines.append(
+                    f"| {row.get('period')} | {pct(row.get('return'))} | "
+                    f"{money(row.get('pnl'))} | {row.get('sample')} |")
+            lines.append("")
+    lines.append("### Top rows")
+    lines.append("")
+    if not report.get("contributions"):
+        lines.append("No headline row produced a contribution table.")
+        lines.append("")
+        return lines
+    for block in report["contributions"]:
+        lines.append(f"#### {block.get('title')} (`{block.get('id')}`)")
+        lines.append("")
+        for path in block.get("paths") or []:
+            lines.append(f"Capital {money(path.get('capital'))}.")
+            lines.append("")
+            best = ", ".join(_fmt_month(row) for row in path.get("best_months") or []) or "n/a"
+            worst = ", ".join(_fmt_month(row) for row in path.get("worst_months") or []) or "n/a"
+            names = ", ".join(path.get("top3") or []) or "n/a"
+            lines.append(f"Best months: {best}.")
+            lines.append("")
+            lines.append(f"Worst months: {worst}.")
+            lines.append("")
+            lines.append(
+                f"Top 3 symbols ({names}) are {pct(path.get('top3_share'))} of "
+                f"closed-trade P&L ({money(path.get('top3_pnl'))} of "
+                f"{money(path.get('total_pnl'))}).")
+            lines.append("")
+            lines.append("| Symbol | P&L | Share |")
+            lines.append("| --- | --- | --- |")
+            symbols = path.get("by_symbol") or []
+            if not symbols:
+                lines.append("| n/a | n/a | n/a |")
+            for row in symbols:
+                lines.append(
+                    f"| {row.get('symbol')} | {money(row.get('pnl'))} | {pct(row.get('share'))} |")
+            lines.append("")
+            lines.append("| Year | Symbol | P&L |")
+            lines.append("| --- | --- | --- |")
+            by_year = path.get("by_year") or []
+            if not by_year:
+                lines.append("| n/a | n/a | n/a |")
+            for row in by_year:
+                lines.append(
+                    f"| {row.get('year')} | {row.get('symbol')} | {money(row.get('pnl'))} |")
+            lines.append("")
+            lines.append("Top trades:")
+            lines.append("")
+            lines.append("| Symbol | Entry | Exit | Return | P&L |")
+            lines.append("| --- | --- | --- | --- | --- |")
+            best_trades = path.get("best_trades") or []
+            if not best_trades:
+                lines.append("| n/a | n/a | n/a | n/a | n/a |")
+            for row in best_trades:
+                lines.append(_fmt_trade(row))
+            lines.append("")
+            lines.append("Bottom trades:")
+            lines.append("")
+            lines.append("| Symbol | Entry | Exit | Return | P&L |")
+            lines.append("| --- | --- | --- | --- | --- |")
+            worst_trades = path.get("worst_trades") or []
+            if not worst_trades:
+                lines.append("| n/a | n/a | n/a | n/a | n/a |")
+            for row in worst_trades:
+                lines.append(_fmt_trade(row))
+            lines.append("")
+    return lines
+
+
 def render_short(report):
     """Markdown report. The ranked table is out of sample when a split exists."""
     lines = ["# RESEARCH short-term comparison", ""]
@@ -1675,6 +2048,7 @@ def render_short(report):
     lines.append("### Total return by starting capital")
     lines.append("")
     lines.extend(_capital_grid(report["ranked_oos"]))
+    lines.extend(_where_section(report))
     lines.append("## Verdicts")
     lines.append("")
     for row in report["ranked_oos"]:
