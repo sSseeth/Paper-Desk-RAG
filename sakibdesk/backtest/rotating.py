@@ -455,6 +455,7 @@ def _sell_qty(positions, trades, symbol, qty, raw, today, cost_mult, overlay):
         "exit": exit_px,
         "notional": qty * exit_px,
         "cost": fee + abs(raw - exit_px) * qty,
+        "fee": fee,
     })
     return credit
 
@@ -482,8 +483,8 @@ def _buy(positions, trades, symbol, raw, today, budget, fractional, cost_mult, o
         }
     trades.append({
         "symbol": symbol, "session": today, "closed": None, "pnl": None,
-        "qty": qty, "entry": entry, "notional": qty * entry,
-        "cost": fee + abs(entry - raw) * qty, "side": "buy",
+        "qty": qty, "entry": entry,         "notional": qty * entry,
+        "cost": fee + abs(entry - raw) * qty, "fee": fee, "side": "buy",
     })
     return spent
 
@@ -660,6 +661,7 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
         "snapshot": snapshot,
         "rebalances": rebalances,
         "min_cash": min_cash,
+        "total_fees": round(sum(float(trade.get("fee") or 0.0) for trade in trades), 2),
     }
 
 
@@ -681,6 +683,7 @@ def _public_metrics(run):
         "trades": metrics.get("trades"),
         "end_equity": metrics.get("end_equity"),
         "turnover": None if run is None else run.get("turnover"),
+        "total_fees": None if run is None else run.get("total_fees"),
         "status": None if run is None else run.get("status"),
     }
 
@@ -738,6 +741,7 @@ def _buy_hold(panel, symbol, sessions, capital, fractional, cost_mult, overlay):
         "turnover": turnover,
         "avg_exposure": 1.0 if trades else 0.0,
         "metrics": metrics,
+        "total_fees": round((2.0 * fee) if qty > 0 else 0.0, 2),
         "start": marks[0][0],
         "end": marks[-1][0],
     }
@@ -842,11 +846,27 @@ def _run_cached(store, key, fn):
     return store[key]
 
 
+def _resolve_capitals(requested):
+    """Report capitals. Ranking still uses $100,000 when the list omits it."""
+    from sakibdesk.backtest.cli import default_capitals
+    source = list(requested) if requested else default_capitals(SELECT_CAPITAL)
+    values = []
+    for value in source:
+        value = float(value)
+        if value > 0 and value not in values:
+            values.append(value)
+    if SELECT_CAPITAL not in values:
+        values.append(SELECT_CAPITAL)
+    return values
+
+
 def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, missing,
-                        fractional=True, walk_forward=True, overlay=None, rules=None):
-    """Walk-forward the grid at $2,000 and $100,000 and build the report."""
+                        fractional=True, walk_forward=True, overlay=None, rules=None,
+                        capitals=None):
+    """Walk-forward the grid at the shared capital range and build the report."""
     rules = rules or Rules()
     overlay = OVERLAY_DEFAULT if overlay is None else float(overlay)
+    capitals = _resolve_capitals(capitals)
     panel = build_panel(histories, rank_symbols, end=sessions[-1] if sessions else None)
     book = RankBook(panel, rules)
     trade = [day for day in sessions if day in panel.index]
@@ -856,25 +876,33 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
     if parts:
         slices["in_sample"] = parts[0]
         slices["out_of_sample"] = parts[1]
-    capitals = CAPITALS
     cache = {}
+    headline = "out_of_sample" if parts else "full"
 
-    def run(spec, capital, cost_mult, which):
-        key = (spec.id, capital, cost_mult, which)
+    def run(spec, capital, cost_mult, which, charge=None):
+        fee = overlay if charge is None else float(charge)
+        key = (spec.id, float(capital), float(cost_mult), which, fee)
         return _run_cached(cache, key, lambda: simulate(
-            panel, spec, slices[which], capital, fractional, cost_mult, overlay, book, rules))
+            panel, spec, slices[which], capital, fractional, cost_mult, fee, book, rules))
 
     selection_rows = []
     ranked = []
     for spec in ROTATING_GRID:
+        per_capital = []
+        for capital in capitals:
+            path = run(spec, capital, 1.0, headline)
+            metrics = _public_metrics(path)
+            per_capital.append({"capital": capital, "cost": "1x", **metrics})
+        by_capital = {row["capital"]: row for row in per_capital}
         inn = run(spec, SELECT_CAPITAL, 1.0, "in_sample") if parts else run(
             spec, SELECT_CAPITAL, 1.0, "full")
-        oos = run(spec, SELECT_CAPITAL, 1.0, "out_of_sample") if parts else inn
-        small = run(spec, PICKS_CAPITAL, 1.0, "out_of_sample") if parts else run(
-            spec, PICKS_CAPITAL, 1.0, "full")
+        oos_m = by_capital[SELECT_CAPITAL]
+        if PICKS_CAPITAL in by_capital:
+            small_m = by_capital[PICKS_CAPITAL]
+        else:
+            small_path = run(spec, PICKS_CAPITAL, 1.0, headline)
+            small_m = _public_metrics(small_path)
         inn_m = _public_metrics(inn)
-        oos_m = _public_metrics(oos)
-        small_m = _public_metrics(small)
         selection_rows.append({
             "id": spec.id,
             "sharpe": inn_m["sharpe"],
@@ -899,7 +927,9 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
             "max_drawdown_2000": small_m["max_drawdown"],
             "turnover": oos_m["turnover"],
             "trades": oos_m["trades"],
+            "total_fees": oos_m.get("total_fees"),
             "eligible_in_sample": _eligible(inn),
+            "by_capital": per_capital,
         })
     selected = select_winner(selection_rows)
     regime_rows = [row for row in selection_rows if BY_VARIANT[row["id"]].regime != "none"]
@@ -916,7 +946,7 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
         if spec is None:
             return None
         out = {"id": spec.id, "title": spec.title, "by_capital": []}
-        for capital in capitals:
+        for capital in (PICKS_CAPITAL, SELECT_CAPITAL):
             path = run(spec, capital, 1.0, "full")
             out["by_capital"].append(_detail(path, capital, oos_start))
         return out
@@ -930,43 +960,73 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
         detail[regime_spec.id] = pack(regime_spec)
 
     doubled = []
+    capital_costs = []
     seen_specs = set()
+    cost_modes = (("1x", 1.0, None), ("2x", 2.0, None), ("no_overlay", 1.0, 0.0))
+
+    def _cost_line(book_id, capital, mode, path):
+        metrics = _public_metrics(path)
+        return {
+            "id": book_id,
+            "capital": capital,
+            "cost": mode,
+            "sample": headline,
+            "total_return": metrics.get("total_return"),
+            "cagr": metrics.get("annualised_return"),
+            "max_drawdown": metrics.get("max_drawdown"),
+            "total_fees": metrics.get("total_fees"),
+        }
+
     for spec in (chosen, regime_spec):
         if spec is None or spec.id in seen_specs:
             continue
         seen_specs.add(spec.id)
         for capital in capitals:
-            base = run(spec, capital, 1.0, "out_of_sample") if parts else run(
-                spec, capital, 1.0, "full")
-            twice = run(spec, capital, 2.0, "out_of_sample") if parts else run(
-                spec, capital, 2.0, "full")
+            base = run(spec, capital, 1.0, headline)
+            twice = run(spec, capital, 2.0, headline)
+            plain = run(spec, capital, 1.0, headline, 0.0)
             doubled.append({
                 "id": spec.id,
                 "capital": capital,
-                "sample": "out_of_sample" if parts else "full",
+                "sample": headline,
                 "cost_1x": _public_metrics(base),
                 "cost_2x": _public_metrics(twice),
+                "cost_no_overlay": _public_metrics(plain),
             })
+            capital_costs.append(_cost_line(spec.id, capital, "1x", base))
+            capital_costs.append(_cost_line(spec.id, capital, "2x", twice))
+            capital_costs.append(_cost_line(spec.id, capital, "no_overlay", plain))
 
     benchmarks = []
     fixed_names = liquid_symbols(cfg)
     wm = BY_ID["wm_5_20d"]
     for capital in capitals:
         for symbol in BENCHMARKS:
-            which = "out_of_sample" if parts else "full"
-            hold = _buy_hold(panel, symbol, slices[which], capital, fractional, 1.0, overlay)
+            hold = _buy_hold(panel, symbol, slices[headline], capital, fractional, 1.0, overlay)
             full = _buy_hold(panel, symbol, trade, capital, fractional, 1.0, overlay)
+            book_id = f"bh_{symbol.lower()}"
             benchmarks.append({
-                "id": f"bh_{symbol.lower()}",
+                "id": book_id,
                 "symbol": symbol,
                 "capital": capital,
                 "out_of_sample": _public_metrics(hold) if hold else {"status": "missing"},
                 "full": _detail(full, capital, oos_start) if full else None,
             })
+            for mode, mult, charge in cost_modes:
+                fee = overlay if charge is None else charge
+                priced = _buy_hold(panel, symbol, slices[headline], capital, fractional, mult, fee)
+                capital_costs.append(_cost_line(book_id, capital, mode, priced))
         swing = run_swing(
-            wm, histories, fixed_names, slices["out_of_sample"] if parts else trade,
+            wm, histories, fixed_names, slices[headline],
             capital, fractional, 1.0, overlay)
+        swing["total_fees"] = round(len(swing.get("trades") or []) * 2.0 * overlay, 2)
         swing_full = run_swing(wm, histories, fixed_names, trade, capital, fractional, 1.0, overlay)
+        for mode, mult, charge in cost_modes:
+            fee = overlay if charge is None else charge
+            priced = run_swing(
+                wm, histories, fixed_names, slices[headline], capital, fractional, mult, fee)
+            priced["total_fees"] = round(len(priced.get("trades") or []) * 2.0 * fee * mult, 2)
+            capital_costs.append(_cost_line("wm_5_20d", capital, mode, priced))
         benchmarks.append({
             "id": "wm_5_20d",
             "symbol": None,
@@ -1045,8 +1105,11 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
             "overlay": overlay,
             "note": (
                 "Single names pay 5 bps per side. SPY, QQQ, and RSP pay 2 bps "
-                "per side. Every fill also pays the policy overlay. The 2x "
-                "table doubles both. It is not a search for a better cost."
+                "per side. 1x also charges the policy overlay on each fill. "
+                "2x doubles the basis points and the overlay. The no-overlay "
+                "case keeps the 1x basis points and charges 0 per fill. "
+                "Total fees are the overlay dollars, not the basis points. "
+                "It is not a search for a better cost."
             ),
         },
         "rules": {
@@ -1074,6 +1137,7 @@ def run_rotating_report(histories, cfg, doc, sessions, rank_symbols, extras, mis
         "detail": detail,
         "benchmarks": benchmarks,
         "costs_2x": doubled,
+        "capital_costs": capital_costs,
         "current_picks": picks,
     }
 
@@ -1248,28 +1312,21 @@ def render_rotating(report):
         lines.append(f"### {row['id']} full window at $100,000")
         lines.append("")
         lines.extend(_year_lines(row["full"]))
-    lines.append("## Two-times costs")
+    lines.append("## Costs by capital")
     lines.append("")
     lines.append(
-        "The selected variant and the best regime-filtered variant, out of "
-        "sample, at 1x and 2x. 2x is 10 bps per side on single names, 4 bps "
-        "on ETFs, and $2 per fill.")
+        "Out of sample. Ranking stays at $100,000. 1x is the research cost. "
+        "2x doubles basis points and the overlay. No overlay keeps the 1x "
+        "basis points and charges 0 per fill. Total fees are overlay dollars.")
     lines.append("")
-    lines.append("| Id | Capital | 1x return | 1x Sharpe | 1x Max DD | 2x return | 2x Sharpe | 2x Max DD |")
-    lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    seen = set()
-    for row in report.get("costs_2x") or []:
-        key = (row["id"], row["capital"])
-        if key in seen:
-            continue
-        seen.add(key)
-        one = row["cost_1x"]
-        two = row["cost_2x"]
+    lines.append(
+        "| Book | Capital | Cost | OOS return | CAGR | Max DD | Total fees |")
+    lines.append("| --- | ---: | --- | ---: | ---: | ---: | ---: |")
+    for row in report.get("capital_costs") or []:
         lines.append(
-            f"| {row['id']} | {money(row['capital'])} | {pct(one.get('total_return'))} | "
-            f"{num(one.get('sharpe'))} | {pct(one.get('max_drawdown'))} | "
-            f"{pct(two.get('total_return'))} | {num(two.get('sharpe'))} | "
-            f"{pct(two.get('max_drawdown'))} |")
+            f"| {row['id']} | {money(row['capital'])} | {row['cost']} | "
+            f"{pct(row.get('total_return'))} | {pct(row.get('cagr'))} | "
+            f"{pct(row.get('max_drawdown'))} | {money(row.get('total_fees'))} |")
     lines.append("")
     lines.append("## Current picks")
     lines.append("")

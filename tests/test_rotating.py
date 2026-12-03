@@ -197,6 +197,10 @@ def test_rebalance_swaps_the_book_without_reading_today():
     assert any(trade["symbol"] == "WEAK" and trade["closed"] == dates[20] for trade in result["trades"])
     assert result["min_cash"] >= -0.05
     assert result["snapshot"]["positions"][0]["shares"] > 0
+    assert result["total_fees"] > 0
+    free = simulate(
+        panel, spec, dates[15:], 2000.0, True, 1.0, 0.0, RankBook(panel, rules), rules)
+    assert free["total_fees"] == 0
 
 
 def test_regime_cash_sells_the_book_when_spy_is_below():
@@ -335,6 +339,12 @@ def test_config_hash_and_report_do_not_touch_the_journal(monkeypatch, tmp_path, 
     assert body["variants_tried"] == 36
     assert body["selected_id"]
     assert body["current_picks"]["capital"] == 2000
+    assert body["selection_capital"] == 100000
+    assert body["capitals"] == [500.0, 1000.0, 2000.0, 5000.0, 10000.0, 25000.0, 50000.0, 100000.0]
+    modes = {row["cost"] for row in body["capital_costs"]}
+    assert modes == {"1x", "2x", "no_overlay"}
+    assert all(row["total_fees"] == 0 for row in body["capital_costs"] if row["cost"] == "no_overlay")
+    assert "Costs by capital" in text
     assert body["current_picks"]["chosen"]["target_holdings"]
     assert "Survivorship" in text
     assert "biased upward" in text
