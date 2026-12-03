@@ -754,10 +754,11 @@ def main(argv=None):
     bt.add_argument("--strategies", default=None,
                     help="RESEARCH candidates: all, shipped, momentum, trend, dual, "
                          "wheel, stock_timeframe, benchmark, short, day, swing, "
-                         "or a comma-separated list of ids. "
+                         "rotating, or a comma-separated list of ids. "
                          "Omit this flag for the shipped desk report. "
                          "Candidates do not change the live strategy. "
-                         "short, day, and swing are not part of all.")
+                         "short, day, swing, and rotating are not part of all. "
+                         "rotating writes reports/rotating when --output-dir is omitted.")
     bt.add_argument("--fractional", action="store_true",
                     help="RESEARCH. Allow fractional equity shares (Alpaca equities). "
                          "The default is the live whole-share floor. Options stay one contract.")

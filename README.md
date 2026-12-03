@@ -284,6 +284,13 @@ Short-term research is a separate grid (`--strategies short`, or `day`, or `swin
 py desk.py backtest --start 2021-01-04 --end 2026-01-02 --output-dir reports\short --strategies short --timeframe 5Min --fractional --fetch
 ```
 
+Rotating-watchlist research is a separate grid (`--strategies rotating`). It is not part of `all` and it does not change the live desk. The universe is `data/sp500_constituents.json` (the S&P 500 table as published on the retrieval date, with the source and date in that file) plus the desk's current US watchlist. `--fetch` fills split-adjusted daily bars only, including about 700 calendar days before `--start`, and a later `--fetch` resumes after the last cached session. A symbol with no bars is skipped and listed. A cold fetch is one daily request per symbol and usually takes 10 to 20 minutes. Each week the liquid names are ranked by trailing return using closes from before that open. The watchlist is the top 20. The book holds the top N in equal weight. The grid is N of 3, 5, and 10, lookbacks of 20, 60, 120, and 12-1 sessions, each with no regime filter, a cash filter, and a SPY filter. The winner is the best in-sample Sharpe. The headline is out of sample. It writes `rotating_report.json` and `rotating_report.md`.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+py desk.py backtest --start 2021-01-04 --end 2026-12-03 --output-dir reports\rotating --strategies rotating --fractional --fetch
+```
+
 `--strategies` is RESEARCH only. `all` runs a pre-declared grid (the shipped desk, a monthly drawdown-reset variant, momentum, index trend, dual momentum, wheel variants, stock-signal timeframes, and buy-and-hold benchmarks) plus a sector-ETF momentum check. It writes `research_comparison.json` and `research_comparison.md`. The ranked table is the out-of-sample result after an in-sample Sharpe choice. It does not change `policy.json`, `watchlist.json`, the config hash, or the live runner. `--fractional` allows fractional equity shares. The default remains whole shares. `--dd-reset` is the research rule that clears the 10% block on the first session of the next month. On `--strategies all` that variant is already in the grid.
 
 `--capital` accepts a comma-separated list. The default list is 100, 300, 500, 1000, 2000, 5000, 10000, 25000, and the configured paper capital. Sizing stays in whole shares, the same floor `stock.size` uses, and a wheel entry is one contract. A name that cannot fund one share, or one contract, plus the policy overlay is skipped and counted at that capital. Slippage stays in basis points, so the dollar slippage scales with the fill. `--books` is `stock`, `wheel`, or `stock,wheel`.
