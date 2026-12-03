@@ -17,6 +17,16 @@ from sakibdesk.backtest.intraday import (
     fetch_intraday_cached,
     load_intraday,
 )
+from sakibdesk.backtest.rotating import (
+    WARMUP_DAYS,
+    fetch_split_daily,
+    is_rotating_request,
+    load_universe,
+    rank_symbols_of,
+    research_universe,
+    run_rotating_report,
+    write_rotating_report,
+)
 from sakibdesk.backtest.shortterm import (
     Bundle,
     is_short_request,
@@ -289,24 +299,52 @@ def run_cli(root, args):
     fractional = bool(getattr(args, "fractional", False))
     dd_reset_flag = bool(getattr(args, "dd_reset", False))
     strategy_text = getattr(args, "strategies", None)
+    rotating_doc = None
+    rotating_extras = []
     try:
-        short_specs = resolve_short(strategy_text) if is_short_request(strategy_text) else None
-        if short_specs is None:
-            specs = resolve_strategies(strategy_text)
-        else:
+        if is_rotating_request(strategy_text):
+            rotating_doc = load_universe(root)
+            names, rotating_extras = research_universe(cfg, rotating_doc)
+            short_specs = None
             specs = None
-        timeframe = canonical_timeframe(getattr(args, "timeframe", None) or (
-            "5Min" if short_specs is not None else "1Day"))
+            timeframe = "1Day"
+            if not args.output_dir:
+                output_dir = _guard_output(os.path.join(root, "reports", "rotating"))
+        else:
+            short_specs = resolve_short(strategy_text) if is_short_request(strategy_text) else None
+            if short_specs is None:
+                specs = resolve_strategies(strategy_text)
+            else:
+                specs = None
+            timeframe = canonical_timeframe(getattr(args, "timeframe", None) or (
+                "5Min" if short_specs is not None else "1Day"))
+            names = symbols_for(cfg, specs)
+            if short_specs is not None:
+                for symbol in liquid_symbols(cfg) + list(SECTOR_ETFS):
+                    if symbol not in names:
+                        names.append(symbol)
     except ValueError as exc:
         print(f"backtest refused: {exc}")
         return 2
-    names = symbols_for(cfg, specs)
-    if short_specs is not None:
-        for symbol in liquid_symbols(cfg) + list(SECTOR_ETFS):
-            if symbol not in names:
-                names.append(symbol)
 
-    if args.fetch:
+    if args.fetch and rotating_doc is not None:
+        warmup = (date.fromisoformat(start) - timedelta(days=WARMUP_DAYS)).isoformat()
+        print(
+            f"Fetching split-adjusted daily bars {warmup} to {end} into {cache_dir}")
+        print("Rotating research requests split-adjusted bars only.")
+        try:
+            written, empty = fetch_split_daily(root, names, warmup, end, cache_dir)
+        except CredentialsMissing as exc:
+            print(str(exc))
+            print(_fetch_hint(start, end, output_dir))
+            return 2
+        except Exception as exc:
+            print("Fetch failed: " + redact(str(exc)))
+            return 2
+        print(f"Cached {sum(written.values())} split-adjusted bars for {len(written)} symbols.")
+        if empty:
+            print("No bars returned for: " + ", ".join(empty))
+    elif args.fetch:
         warmup = (date.fromisoformat(start) - timedelta(days=BAR_LOOKBACK_DAYS)).isoformat()
         print(
             f"Fetching split, raw, and dividend-adjusted daily bars {warmup} to {end} "
@@ -340,6 +378,35 @@ def run_cli(root, args):
                 print("No intraday bars for: " + ", ".join(intra_empty))
 
     histories, missing = load_cache(cache_dir, names)
+    if rotating_doc is not None:
+        if "SPY" not in histories:
+            print(f"No cached daily bars in {cache_dir}.")
+            print("The rotating backtest did not run. Nothing was written to the journal.")
+            print(_fetch_hint(start, end, output_dir))
+            return 2
+        spy_days = [day for day in histories["SPY"].dates if start <= day <= end]
+        if len(spy_days) < 2:
+            print("Not enough SPY sessions in the cache for a rotating run.")
+            return 2
+        overlay = float(cfg.policy["costs"]["overlay_per_stock_transaction"])
+        print(
+            f"RESEARCH rotating {start} to {end} "
+            f"names={len(rank_symbols_of(names))} fractional={fractional} "
+            f"hash={cfg.config_hash}")
+        report = run_rotating_report(
+            histories, cfg, rotating_doc, spy_days, rank_symbols_of(names),
+            rotating_extras, missing, fractional=fractional,
+            walk_forward=not args.skip_walk_forward, overlay=overlay)
+        json_path, md_path = write_rotating_report(output_dir, report)
+        print(f"Wrote {json_path}")
+        print(f"Wrote {md_path}")
+        print(
+            f"Variants tried: {report['variants_tried']}. "
+            f"Selected {report.get('selected_id')}. "
+            "RESEARCH only. The paper journal was not written.")
+        if missing:
+            print(f"Missing bars, skipped: {len(missing)} symbols.")
+        return 0
     if short_specs is not None:
         intra, intra_missing = ({}, [])
         if timeframe != "1Day":
