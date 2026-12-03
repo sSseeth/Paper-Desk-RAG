@@ -682,6 +682,121 @@ def cmd_lifecycle_record(cfg, account, check, evidence):
     return 0
 
 
+def cmd_momo(submit):
+    """Paper momentum sleeve. Dry run unless submit is true. Does not open the desk journal."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from sakibdesk.momo import (
+        PaperEndpointError, SleeveConfig, _comparison, _performance_marks,
+        assert_paper_endpoint, broker_quantities, cache_panel, journal_path,
+        lock_path, notify_event, parse_clock, run_sleeve, session_open_utc,
+        write_series,
+    )
+    try:
+        assert_paper_endpoint()
+    except PaperEndpointError as exc:
+        print(str(exc))
+        return 2
+    desk_cfg = _cfg()
+    start_hash = desk_cfg.config_hash
+    try:
+        sleeve = SleeveConfig(ROOT)
+    except (OSError, ValueError, PaperEndpointError) as exc:
+        print(f"Sleeve config refused: {exc}")
+        return 2
+    ny = ZoneInfo("America/New_York")
+    today = datetime.now(ny).date().isoformat()
+    panel, missing, _names = cache_panel(ROOT, today)
+    if panel is None:
+        print("No cached SPY bars. Run the rotating research fetch first. Nothing was sent.")
+        return 2
+    journal = Journal(journal_path(ROOT), sleeve)
+    reader = writer = None
+    sessions = list(panel.dates)
+    if today not in sessions:
+        sessions.append(today)
+        sessions.sort()
+    now = None
+    opened = None
+    broker_qty = None
+    if not SS.missing(ROOT):
+        from sakibdesk.alpaca import PaperReader, PaperWriter
+        from sakibdesk.cycle import account_matches
+        kid, sec = _secret("ALPACA_PAPER_KEY_ID"), _secret("ALPACA_PAPER_SECRET")
+        try:
+            reader = PaperReader(kid, sec)
+            assert_paper_endpoint(clients=(reader,))
+            if not account_matches(reader.account(), _secret("ALPACA_EXPECTED_ACCOUNT_ID")):
+                print("Refused: the broker account does not match the selected profile's expected account id.")
+                journal.event("MOMO_REFUSED", {"series": "momo-sleeve", "reason": "ACCOUNT_MISMATCH"}, "MOMO3")
+                return 2
+            clock = reader.clock()
+            now = parse_clock(clock)
+            if now is not None:
+                today = now.astimezone(ny).date().isoformat()
+            start = (datetime.fromisoformat(today) - timedelta(days=14)).date().isoformat()
+            end = (datetime.fromisoformat(today) + timedelta(days=7)).date().isoformat()
+            calendar = reader.calendar(start, end)
+            if calendar:
+                sessions = [row["date"] for row in calendar]
+            opened = session_open_utc(calendar, today)
+            broker_qty = broker_quantities(reader.positions())
+            if submit:
+                writer = PaperWriter(kid, sec)
+                assert_paper_endpoint(clients=(writer,))
+        except PaperEndpointError as exc:
+            print(str(exc))
+            return 2
+        except Exception as exc:
+            print("Sleeve broker read failed: " + SS.redact(str(exc)))
+            if submit:
+                print("Nothing was sent.")
+                return 2
+            reader = None
+    elif submit:
+        print("Submit refused: paper secrets are missing. Nothing was sent.")
+        return 2
+    if submit and opened is None and reader is not None:
+        print("Submit refused: the paper calendar has no session for this date. Nothing was sent.")
+        return 2
+    try:
+        with ProcessLock(lock_path(ROOT)):
+            summary = run_sleeve(
+                sleeve, journal, panel, today=today, sessions=sessions, submit=bool(submit),
+                writer=writer, reader=reader, now=now, session_open=opened, broker_qty=broker_qty)
+    except AlreadyRunning:
+        print("Sleeve lock is held. Nothing was sent.")
+        return 0
+    except PaperEndpointError as exc:
+        print(str(exc))
+        return 2
+    except Exception as exc:
+        eid = journal.event("MOMO_EXCEPTION", {"series": "momo-sleeve", "error": SS.redact(str(exc))}, "MOMO3")
+        notify_event(journal, eid, {"kind": "MOMO_EXCEPTION", "error": SS.redact(str(exc))})
+        RP.deliver(journal, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
+        print("Sleeve run failed. Nothing further was sent. " + SS.redact(str(exc)))
+        return 2
+    for fill in summary["fills"]:
+        notify_event(journal, fill["event_id"], {"kind": "MOMO_FILL", "fill": fill})
+    RP.deliver(journal, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
+    marks = _performance_marks(journal)
+    write_series(ROOT, marks, _comparison(marks))
+    mode = "SUBMIT" if summary["submitted"] else "DRY_RUN"
+    print(f"MOMO sleeve {sleeve.strategy_version} hash={sleeve.config_hash} mode={mode} {summary['reason']}")
+    print(f"Targets: {', '.join(summary['targets']) or '(none)'}")
+    for order in summary["orders"]:
+        print(f"  {order['side']} {order['qty']} {order['symbol']} notional={order['notional']}")
+    if not summary["orders"]:
+        print("  no orders")
+    if missing:
+        print(f"Missing bars, skipped: {len(missing)}")
+    if Config(ROOT).config_hash != start_hash:
+        print("Refused: the desk config hash changed during the run.")
+        return 2
+    print("Desk config hash unchanged. No live endpoint was used.")
+    return 0
+
+
 def cmd_self_test():
     cfg = _cfg()
     print(f"Config OK: {cfg.strategy_version} hash={cfg.config_hash} profile={cfg.feed_profile}")
@@ -720,14 +835,20 @@ def main(argv=None):
                     help="wheel-expiry: sell the near-expiry put and record the intent.")
     mt.add_argument("--reconcile", action="store_true",
                     help="wheel-expiry: reconcile assignment, the covered call, and delivery or expiry.")
+    mo = sub.add_parser(
+        "momo",
+        help="Paper-only 12-1 momentum sleeve. Dry run unless --submit. Does not change the desk.")
+    mo.add_argument("--submit", action="store_true",
+                    help="Submit fractional day-market orders on the Alpaca paper host. "
+                         "Without this flag the command only prints the plan.")
     bt = sub.add_parser(
         "backtest",
         help="Historical backtest of the stock and wheel books. Does not touch the journal.")
     bt.add_argument("--start", required=True, help="First session date (YYYY-MM-DD).")
     bt.add_argument("--end", required=True, help="Last session date (YYYY-MM-DD).")
-    bt.add_argument("--capital", default=None,
-                    help="Comma-separated starting capitals. Default: 100,300,500,1000,2000,5000,"
-                         "10000,25000 and the configured paper capital.")
+    bt.add_argument("--capital", "--capitals", dest="capital", default=None,
+                    help="Comma-separated starting capitals. --capitals is the same flag. "
+                         "Default: 500,1000,2000,5000,10000,25000,50000,100000.")
     bt.add_argument("--books", default="stock,wheel",
                     help="stock, wheel, or stock,wheel. Default: both.")
     bt.add_argument("--output-dir", default=None,
@@ -771,6 +892,8 @@ def main(argv=None):
     if a.cmd == "backtest":
         from sakibdesk.backtest.cli import run_cli
         return run_cli(ROOT, a)
+    if a.cmd == "momo":
+        return cmd_momo(bool(a.submit))
     if a.cmd == "self-test":
         return cmd_self_test()
     account = a.account

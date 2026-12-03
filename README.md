@@ -174,6 +174,7 @@ Run them as `py desk.py <command>` from the repository root. On Windows, every P
 | `mechanics-test --suite stock\|wheel-sell-buyback\|wheel-expiry` | Mechanics only. Broker-verified lifecycle steps on `F`, journaled separately from the main book. See [Mechanics lifecycle tests](#mechanics-lifecycle-tests). |
 | `cycle --mode DRY_RUN\|AUTO_PAPER` | Run one cycle under a process lock. `--mode` is required. Main `AUTO_PAPER` requires `stock_lifecycle`. Wheel entries also require `wheel_sell_buyback` and the mock wheel paths, and stay `PROVISIONAL` until `wheel_lifecycle`. |
 | `backtest --start YYYY-MM-DD --end YYYY-MM-DD` | Historical backtest of the stock book and the wheel book. Writes `backtest_report.json` and `backtest_report.md`. Does not trade and does not write the journal or the paper performance series. See [Historical backtest](#historical-backtest). |
+| `momo` | Paper-only 12-1 momentum sleeve. Prints the order plan and does not submit. `--submit` sends fractional day-market orders on the paper host. See [Momentum paper sleeve](#momentum-paper-sleeve). |
 
 If `data/desk.lock` is already held, `cycle` prints a message and exits 0 without sending orders. `flatten` takes the same lock after the credential check and does not catch a busy lock, so a second flatten fails instead of sending another batch.
 
@@ -293,7 +294,7 @@ py desk.py backtest --start 2021-01-04 --end 2026-12-03 --output-dir reports\rot
 
 `--strategies` is RESEARCH only. `all` runs a pre-declared grid (the shipped desk, a monthly drawdown-reset variant, momentum, index trend, dual momentum, wheel variants, stock-signal timeframes, and buy-and-hold benchmarks) plus a sector-ETF momentum check. It writes `research_comparison.json` and `research_comparison.md`. The ranked table is the out-of-sample result after an in-sample Sharpe choice. It does not change `policy.json`, `watchlist.json`, the config hash, or the live runner. `--fractional` allows fractional equity shares. The default remains whole shares. `--dd-reset` is the research rule that clears the 10% block on the first session of the next month. On `--strategies all` that variant is already in the grid.
 
-`--capital` accepts a comma-separated list. The default list is 100, 300, 500, 1000, 2000, 5000, 10000, 25000, and the configured paper capital. Sizing stays in whole shares, the same floor `stock.size` uses, and a wheel entry is one contract. A name that cannot fund one share, or one contract, plus the policy overlay is skipped and counted at that capital. Slippage stays in basis points, so the dollar slippage scales with the fill. `--books` is `stock`, `wheel`, or `stock,wheel`.
+`--capitals` (also accepted as `--capital`) is a comma-separated list. The default list, shared by every backtest report, is 500, 1000, 2000, 5000, 10000, 25000, 50000, and 100000. The rotating grid still picks its winner by in-sample Sharpe at 100000. That report also repeats the selected variant, the best regime-filtered variant, and the benchmarks with no overlay fee: the per-fill charge is 0 and the basis-point cost is unchanged, beside the 1x and 2x overlays. Sizing stays in whole shares, the same floor `stock.size` uses, and a wheel entry is one contract, unless `--fractional` is set. A name that cannot fund one share, or one contract, plus the policy overlay is skipped and counted at that capital. Slippage stays in basis points, so the dollar slippage scales with the fill. `--books` is `stock`, `wheel`, or `stock,wheel`.
 
 The report is a point-in-time calculation with these limits:
 
@@ -301,6 +302,24 @@ The report is a point-in-time calculation with these limits:
 - Estimated option prices. The wheel book uses Black-Scholes on realised volatility, with an IV haircut, a bid/ask haircut, and the live tick rounding. That is not a historical option chain.
 - Idealised fills. Decisions use the session open. A daily bar that touches both the stop and the target is filled at the stop. Historical research cards, earnings dates, dividends, and open interest are not in the cache; the report states the assumption used for each.
 - It is not a forecast and it is not financial advice.
+
+## Momentum paper sleeve
+
+`py desk.py momo` runs one rule from the rotating research grid, `rot_n3_lb12_1_none`: on the first session of each week, rank the S&P 500 universe plus the desk's US names by the 12-1 trailing return using closes from before that session, keep a 20-name watchlist, and hold the top 3 in equal weight. The liquidity filter is unchanged (prior close at least $5 and 20-day median dollar volume at least $20 million). There is no regime filter. Other sessions only reconcile.
+
+The sleeve is not the desk strategy. `policy.json`, `watchlist.json`, and the desk config hash are not modified. The sleeve has its own file, `momo.json`, its own version `MOMO3-v1-2026-12-04`, and its own hash. Its journal is `data/momo/journal.sqlite3`. Its performance series is the append-only `MOMO_MARK` events in that journal, with SPY and QQQ returns from the first mark. Those rows are not part of the desk performance series. Orders use a `MOMO-` client order id. If the desk holds the same symbol, the sleeve counts only its own tagged fills.
+
+Virtual capital is $2,000. Sizing uses the sleeve's confirmed cash plus the value of its confirmed shares. It does not use account buying power. A fill is recorded only when the broker reports it. Notification retries go through the existing outbox and do not resend an order.
+
+The command is a dry run unless you pass `--submit`. A dry run prints the plan and does not construct an order writer. `--submit` refuses to start unless the trading host is the Alpaca paper host. There is no live mode. Run it during the regular US session (about 1:30 to 8:00 AM Sydney time). The Monday open is Tuesday about 1:30 AM AEDT. An unattended run needs a Windows Task Scheduler entry that you create yourself. This repository does not install one.
+
+The bar cache is the same split-adjusted cache the rotating research fetch writes. A symbol with no bars is skipped.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+py desk.py momo
+py desk.py momo --submit
+```
 
 ## Status and limitations
 

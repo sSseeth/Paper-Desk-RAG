@@ -20,14 +20,26 @@ def is_mechanics_test_event(event):
     return payload.get("series") == "mechanics-test"
 
 
-def performance_events(journal):
-    """Investment-performance series.
+def is_momo_sleeve_event(event):
+    """True for the paper momentum sleeve. Those rows are not desk performance."""
+    if event["strategy"] == "MOMO3":
+        return True
+    try:
+        payload = json.loads(event["payload"] or "{}")
+    except (TypeError, json.JSONDecodeError):
+        return False
+    return payload.get("series") == "momo-sleeve"
 
-    Mechanics-test steps stay in the mechanics journal and are excluded here
-    even if one was written into this journal by mistake. Benchmarks are not
-    built from these rows.
+
+def performance_events(journal):
+    """Investment-performance series for the desk.
+
+    Mechanics-test steps and momentum-sleeve rows are excluded even if one
+    was written into this journal by mistake. The sleeve keeps its own
+    journal and its own series. Benchmarks are not built from these rows.
     """
-    return [event for event in journal.events() if not is_mechanics_test_event(event)]
+    return [event for event in journal.events()
+            if not is_mechanics_test_event(event) and not is_momo_sleeve_event(event)]
 
 
 def stamp(cfg):

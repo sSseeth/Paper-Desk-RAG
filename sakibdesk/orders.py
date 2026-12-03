@@ -21,7 +21,12 @@ FINAL_STATES = {"filled", "canceled", "expired", "rejected", "replaced", "DRY_RU
 def client_order_id(cfg, strategy, symbol, signal_key, purpose, attempt=0):
     raw = "|".join([cfg.policy["experiment_id"], cfg.strategy_version, cfg.config_hash, strategy, symbol,
                     str(signal_key), purpose, str(attempt)])
-    return "SPD-" + hashlib.sha256(raw.encode()).hexdigest()[:40]
+    # Desk orders stay SPD-. A sleeve config can set its own prefix. The hash
+    # inputs are unchanged when the prefix is absent, so existing ids match.
+    prefix = getattr(cfg, "order_id_prefix", None) or "SPD-"
+    if not str(prefix).endswith("-"):
+        prefix = str(prefix) + "-"
+    return str(prefix) + hashlib.sha256(raw.encode()).hexdigest()[:40]
 
 
 class OrderManager:

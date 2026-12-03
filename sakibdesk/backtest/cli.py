@@ -55,12 +55,15 @@ GRID_IV_HAIRCUT = (0.0, 0.10, 0.25)
 
 
 def default_capitals(policy_initial):
-    """Starting capitals the report covers, including the configured paper capital.
+    """Starting capitals shared by every backtest report.
 
-    The low levels ($100, $300, $500, $1,000) are there so a small account is
-    visible. They use the same percents and the same whole-share sizing.
+    The range is $500 through $100,000. The configured paper capital is added
+    when it is not already in that range. Ranking for the rotating grid stays
+    at $100,000 even when this list is overridden.
     """
-    values = [100.0, 300.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 25000.0, float(policy_initial)]
+    values = [500.0, 1000.0, 2000.0, 5000.0, 10000.0, 25000.0, 50000.0, 100000.0]
+    if policy_initial is not None and float(policy_initial) not in values:
+        values.append(float(policy_initial))
     out = []
     for value in values:
         if value not in out:
@@ -396,7 +399,8 @@ def run_cli(root, args):
         report = run_rotating_report(
             histories, cfg, rotating_doc, spy_days, rank_symbols_of(names),
             rotating_extras, missing, fractional=fractional,
-            walk_forward=not args.skip_walk_forward, overlay=overlay)
+            walk_forward=not args.skip_walk_forward, overlay=overlay,
+            capitals=capitals)
         json_path, md_path = write_rotating_report(output_dir, report)
         print(f"Wrote {json_path}")
         print(f"Wrote {md_path}")

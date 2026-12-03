@@ -70,7 +70,8 @@ def test_config_hash_is_unchanged():
 
 def test_default_capitals_include_the_paper_book():
     capitals = default_capitals(100000.0)
-    assert capitals == [100.0, 300.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 25000.0, 100000.0]
+    assert capitals == [500.0, 1000.0, 2000.0, 5000.0, 10000.0, 25000.0, 50000.0, 100000.0]
+    assert 100000.0 in capitals
     assert parse_capitals("2000, 2000, 5000", 100000.0) == [2000.0, 5000.0]
     assert parse_books("wheel,stock,wheel") == ("wheel", "stock")
 
@@ -523,7 +524,7 @@ def test_main_exact_windows_fetch_argv(monkeypatch, tmp_path, capsys):
     assert body["config_hash"] == HASH
     assert body["label"] == "ESTIMATED"
     assert "ESTIMATED" in text
-    assert "100.00" in text and "100,000.00" in text
+    assert "500.00" in text and "50,000.00" in text and "100,000.00" in text
     key_name, secret_name, expected_name = alpaca_keys("main")
     assert (key_name, os.path.abspath(ROOT)) in seen
     assert (secret_name, os.path.abspath(ROOT)) in seen
