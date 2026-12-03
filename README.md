@@ -174,6 +174,7 @@ Run them as `py desk.py <command>` from the repository root. On Windows, every P
 | `mechanics-test --suite stock\|wheel-sell-buyback\|wheel-expiry` | Mechanics only. Broker-verified lifecycle steps on `F`, journaled separately from the main book. See [Mechanics lifecycle tests](#mechanics-lifecycle-tests). |
 | `cycle --mode DRY_RUN\|AUTO_PAPER` | Run one cycle under a process lock. `--mode` is required. Main `AUTO_PAPER` requires `stock_lifecycle`. Wheel entries also require `wheel_sell_buyback` and the mock wheel paths, and stay `PROVISIONAL` until `wheel_lifecycle`. |
 | `backtest --start YYYY-MM-DD --end YYYY-MM-DD` | Historical backtest of the stock book and the wheel book. Writes `backtest_report.json` and `backtest_report.md`. Does not trade and does not write the journal or the paper performance series. See [Historical backtest](#historical-backtest). |
+| `momo` | Paper-only 12-1 momentum sleeve. Prints the order plan and does not submit. `--submit` sends fractional day-market orders on the paper host. See [Momentum paper sleeve](#momentum-paper-sleeve). |
 
 If `data/desk.lock` is already held, `cycle` prints a message and exits 0 without sending orders. `flatten` takes the same lock after the credential check and does not catch a busy lock, so a second flatten fails instead of sending another batch.
 
@@ -301,6 +302,24 @@ The report is a point-in-time calculation with these limits:
 - Estimated option prices. The wheel book uses Black-Scholes on realised volatility, with an IV haircut, a bid/ask haircut, and the live tick rounding. That is not a historical option chain.
 - Idealised fills. Decisions use the session open. A daily bar that touches both the stop and the target is filled at the stop. Historical research cards, earnings dates, dividends, and open interest are not in the cache; the report states the assumption used for each.
 - It is not a forecast and it is not financial advice.
+
+## Momentum paper sleeve
+
+`py desk.py momo` runs one rule from the rotating research grid, `rot_n3_lb12_1_none`: on the first session of each week, rank the S&P 500 universe plus the desk's US names by the 12-1 trailing return using closes from before that session, keep a 20-name watchlist, and hold the top 3 in equal weight. The liquidity filter is unchanged (prior close at least $5 and 20-day median dollar volume at least $20 million). There is no regime filter. Other sessions only reconcile.
+
+The sleeve is not the desk strategy. `policy.json`, `watchlist.json`, and the desk config hash are not modified. The sleeve has its own file, `momo.json`, its own version `MOMO3-v1-2026-12-04`, and its own hash. Its journal is `data/momo/journal.sqlite3`. Its performance series is the append-only `MOMO_MARK` events in that journal, with SPY and QQQ returns from the first mark. Those rows are not part of the desk performance series. Orders use a `MOMO-` client order id. If the desk holds the same symbol, the sleeve counts only its own tagged fills.
+
+Virtual capital is $2,000. Sizing uses the sleeve's confirmed cash plus the value of its confirmed shares. It does not use account buying power. A fill is recorded only when the broker reports it. Notification retries go through the existing outbox and do not resend an order.
+
+The command is a dry run unless you pass `--submit`. A dry run prints the plan and does not construct an order writer. `--submit` refuses to start unless the trading host is the Alpaca paper host. There is no live mode. Run it during the regular US session (about 1:30 to 8:00 AM Sydney time). The Monday open is Tuesday about 1:30 AM AEDT. An unattended run needs a Windows Task Scheduler entry that you create yourself. This repository does not install one.
+
+The bar cache is the same split-adjusted cache the rotating research fetch writes. A symbol with no bars is skipped.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+py desk.py momo
+py desk.py momo --submit
+```
 
 ## Status and limitations
 

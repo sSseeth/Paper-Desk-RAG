@@ -1,0 +1,20 @@
+{
+  "strategy_version": "MOMO3-v1-2026-12-04",
+  "experiment_id": "MOMO3-PAPER-2000",
+  "order_id_prefix": "MOMO-",
+  "strategy": "MOMO3",
+  "rule_id": "rot_n3_lb12_1_none",
+  "capital": 2000.0,
+  "holdings": 3,
+  "watchlist": 20,
+  "lookback": 252,
+  "skip": 21,
+  "regime": "none",
+  "min_price": 5.0,
+  "min_median_dollar_volume": 20000000.0,
+  "liquidity_window": 20,
+  "fractional": true,
+  "started": "2026-12-04",
+  "series": "momo-sleeve",
+  "paper_host": "https://paper-api.alpaca.markets"
+}
