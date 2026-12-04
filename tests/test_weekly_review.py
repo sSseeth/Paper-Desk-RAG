@@ -10,7 +10,7 @@ from sakibdesk.backtest.rotating import build_panel
 from sakibdesk.config import Config
 from sakibdesk.journal import Journal
 from sakibdesk.momo import SleeveConfig
-from sakibdesk.review_report import run_review, write_review
+from sakibdesk.review_report import rule_vs_selected, run_review, summary_text, write_review
 from sakibdesk.weekly import (
     format_clocks,
     lists_versus_holdings,
@@ -250,3 +250,42 @@ def test_task_scripts_use_the_script_directory():
     assert "desk.py" in register or "$Desk" in register
     assert "PaperDeskMomoWeeklyNote" in register
     assert "PaperDeskMonthlyReview" in register
+    assert "StartWhenAvailable" in register
+    assert "RestartCount 3" in register
+    assert "RestartInterval" in register
+    assert "AllowStartIfOnBatteries" in register
+    assert "DontStopIfGoingOnBatteries" in register
+    assert "-Force" in register
+
+
+def test_rank_names_every_variant_above_the_rule():
+    # The configured rule won the in-sample pick, so the old check compared
+    # it with itself and said nothing beat it, while four names rank higher.
+    report = {
+        "selected_id": "rot_n3_lb12_1_none",
+        "ranked_oos": [
+            {"id": "rot_n3_lb12_1_none", "sharpe": 0.5, "total_return": 0.20, "max_drawdown": 0.15},
+            {"id": "rot_a", "sharpe": 1.2, "total_return": 0.40, "max_drawdown": 0.25},
+            {"id": "rot_b", "sharpe": 1.0, "total_return": 0.10, "max_drawdown": 0.22},
+            {"id": "rot_c", "sharpe": 0.8, "total_return": 0.90, "max_drawdown": 0.30},
+            {"id": "rot_d", "sharpe": 0.6, "total_return": 0.30, "max_drawdown": 0.18},
+        ],
+    }
+    row = rule_vs_selected(report, "rot_n3_lb12_1_none")
+    assert row["rank"] == 5
+    assert row["count"] == 5
+    assert row["another_beat_sharpe"] is True
+    assert row["another_beat_return"] is True
+    assert [item["id"] for item in row["ahead"]] == ["rot_a", "rot_b", "rot_c", "rot_d"]
+    by_id = {item["id"]: item for item in row["ahead"]}
+    assert by_id["rot_b"]["beat_sharpe"] is True
+    assert by_id["rot_b"]["beat_return"] is False
+    text = summary_text({"month": "2026-12", "configured_rule": "rot_n3_lb12_1_none", "windows": [
+        {"window": "full_out_of_sample", **row},
+    ]})
+    assert "rank 5 of 5" in text
+    assert "rot_a Sharpe 1.2 return 0.4" in text
+    assert "rot_b Sharpe 1.0 return 0.1" in text
+    assert "Beat it on Sharpe: rot_a, rot_b, rot_c, rot_d" in text
+    assert "Beat it on return: rot_a, rot_c, rot_d" in text
+    assert "No other variant ranked above it" not in text
