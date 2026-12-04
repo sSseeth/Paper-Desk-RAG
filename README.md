@@ -174,7 +174,8 @@ Run them as `py desk.py <command>` from the repository root. On Windows, every P
 | `mechanics-test --suite stock\|wheel-sell-buyback\|wheel-expiry` | Mechanics only. Broker-verified lifecycle steps on `F`, journaled separately from the main book. See [Mechanics lifecycle tests](#mechanics-lifecycle-tests). |
 | `cycle --mode DRY_RUN\|AUTO_PAPER` | Run one cycle under a process lock. `--mode` is required. Main `AUTO_PAPER` requires `stock_lifecycle`. Wheel entries also require `wheel_sell_buyback` and the mock wheel paths, and stay `PROVISIONAL` until `wheel_lifecycle`. |
 | `backtest --start YYYY-MM-DD --end YYYY-MM-DD` | Historical backtest of the stock book and the wheel book. Writes `backtest_report.json` and `backtest_report.md`. Does not trade and does not write the journal or the paper performance series. See [Historical backtest](#historical-backtest). |
-| `momo` | Paper-only 12-1 momentum sleeve. Prints the order plan and does not submit. `--submit` sends fractional day-market orders on the paper host. See [Momentum paper sleeve](#momentum-paper-sleeve). |
+| `momo` | Paper-only 12-1 momentum sleeve. Prints the order plan and does not submit. `--submit` sends fractional day-market orders on the paper host. `--notify` sends the next-open note and never submits. See [Momentum paper sleeve](#momentum-paper-sleeve). |
+| `review` | Research review of the rotating grid, `wm_5_20d`, trend, dual momentum, and SPY, QQQ, and RSP. Writes `reports/review/`. Does not trade and does not change the configured rule. |
 
 If `data/desk.lock` is already held, `cycle` prints a message and exits 0 without sending orders. `flatten` takes the same lock after the credential check and does not catch a busy lock, so a second flatten fails instead of sending another batch.
 
@@ -318,7 +319,24 @@ The bar cache is the same split-adjusted cache the rotating research fetch write
 ```powershell
 .\.venv\Scripts\Activate.ps1
 py desk.py momo
+py desk.py momo --notify
 py desk.py momo --submit
+```
+
+`py desk.py momo --notify` is a dry run. It does not construct an order writer, including when `--submit` is also present. It ranks the next open from the latest cached closes, sizes the top 3 in equal weight (default `$2,000`, or `--capital`), and diffs that list against `config/momo_holdings.json`. The committed file is an empty holdings list. Edit that file to record what you hold. The command writes `reports/momo/weekly_YYYY-MM-DD.md` and queues the same plain text on the outbound notifier.
+
+The notifier has one channel. It POSTs JSON to an HTTPS webhook. It does not send email, SMS, or a chat-app message. The URL is `GROK_WEBHOOK_URL` and the bearer token is `GROK_WEBHOOK_BEARER`. Store both with `py desk.py setup-secrets`. On Windows that writes them to Credential Manager under the service `SakibPaperDesk`. They are not command-line arguments and they are not files in the repository. If either value is missing, or the URL is not HTTPS, the send is skipped and the markdown file is still written. A failed POST stays in the sleeve journal outbox and is retried with its own backoff. That retry does not resend an order, and it is not recorded as an order failure.
+
+The note includes the as-of bar date, the top 3 with trailing return, last close, and equal-weight dollars and fractional shares, the SELL and BUY lists, the next regular open in New York and in Sydney, and a line that this is research, not advice.
+
+`py desk.py review` reruns the rotating universe, `wm_5_20d`, `trend_200`, `dual_momentum`, and the SPY, QQQ, and RSP benchmarks at `$500` through `$100,000`, at 1x, 2x, and no overlay. It compares `rot_n3_lb12_1_none` with the walk-forward selection on the full out-of-sample window and on the last 6 and 12 months. It writes `reports/review/review_YYYY-MM.md` and `.json` and queues a short summary. It does not change `momo.json`, `policy.json`, or `watchlist.json`. When the paper market-data secrets are present it refreshes the bar cache first. `--no-refresh` skips that.
+
+`scripts/register_tasks.ps1` registers two Task Scheduler jobs. The owner runs it. Saturday 9:00 AM local runs `desk.py momo --notify`. The first Saturday of the month at 10:00 AM runs `desk.py review`. The working directory is the repository that contains the script. The default is to run only when the user is logged on. Pass `-RunWhetherLoggedOn` if the task should also run when you are logged off. Windows then asks for the account password. `scripts/unregister_tasks.ps1` removes those two jobs. Neither script contains a personal path, and neither is run by this repository.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+.\scripts\register_tasks.ps1
+.\scripts\unregister_tasks.ps1
 ```
 
 ## Status and limitations
