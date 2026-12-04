@@ -12,12 +12,14 @@ from sakibdesk.journal import Journal
 from sakibdesk.momo import SleeveConfig
 from sakibdesk.review_report import run_review, write_review
 from sakibdesk.weekly import (
+    format_clocks,
     lists_versus_holdings,
     load_holdings_symbols,
+    midweek_note,
     next_cash_open,
+    next_weekly_rebalance_open,
     publish_weekly,
     weekly_message,
-    format_clocks,
 )
 from sakibdesk import reports as RP
 
@@ -70,9 +72,77 @@ def test_message_lists_the_top_three_and_the_diff():
     assert "WIN1" in text and "25.00%" in text and "40.00" in text and "666.67" in text
     assert "SELL (held, no longer in the top 3): AAA" in text
     assert "BUY (in the top 3, not held): CCC, DDD" in text
-    assert "New York: 2026-12-07 09:30 EST" in text
-    assert "Sydney: 2026-12-08 01:30 AEDT" in text
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30 EST" in text
+    assert "Next weekly rebalance open Sydney: 2026-12-08 01:30 AEDT" in text
     assert "Research, not advice. No order is sent." in text
+
+
+def _calendar(start, end, holidays=()):
+    out = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5 and day.isoformat() not in holidays:
+            out.append({"date": day.isoformat(), "open": "09:30", "close": "16:00"})
+        day += timedelta(days=1)
+    return out
+
+
+def test_weekly_rebalance_open_is_the_next_iso_week():
+    calendar = _calendar(date(2026, 12, 1), date(2026, 12, 18))
+    # Thursday afternoon in New York. The next session is Friday, not the rebalance.
+    thursday = datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc)
+    weekly = next_weekly_rebalance_open(thursday, calendar)
+    session = next_cash_open(thursday, calendar)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    session_ny, session_syd = format_clocks(session)
+    assert weekly_ny.startswith("2026-12-07 09:30")
+    assert weekly_syd.startswith("2026-12-08 01:30")
+    assert session_ny.startswith("2026-12-04 09:30")
+    assert session_syd.startswith("2026-12-05 01:30")
+    assert midweek_note(thursday, weekly) is True
+    text = weekly_message(
+        "2026-12-03", [], 2000, [], [], weekly_ny, weekly_syd, session_ny, session_syd,
+        midweek=True)
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Next session New York: 2026-12-04 09:30" in text
+    assert "The Saturday note is the one to act on." in text
+
+    # Saturday after Friday's close. The weekly open is still Monday.
+    saturday = datetime(2026, 12, 5, 15, 0, tzinfo=timezone.utc)
+    weekly = next_weekly_rebalance_open(saturday, calendar)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    assert weekly_ny.startswith("2026-12-07 09:30")
+    assert weekly_syd.startswith("2026-12-08 01:30")
+    assert midweek_note(saturday, weekly) is False
+    text = weekly_message(
+        "2026-12-05", [], 2000, [], [], weekly_ny, weekly_syd, weekly_ny, weekly_syd,
+        midweek=False)
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Saturday note" not in text
+
+    # Monday is a holiday, so the week's first session is Tuesday.
+    holiday = _calendar(date(2026, 12, 1), date(2026, 12, 18), holidays={"2026-12-07"})
+    weekly = next_weekly_rebalance_open(saturday, holiday)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    assert weekly_ny.startswith("2026-12-08 09:30")
+    assert weekly_syd.startswith("2026-12-09 01:30")
+
+
+def test_weekly_file_uses_the_rebalance_open_not_the_next_session(tmp_path):
+    panel = _panel()
+    open(tmp_path / "momo.json", "wb").write(open(os.path.join(ROOT, "momo.json"), "rb").read())
+    holdings = tmp_path / "hold.json"
+    holdings.write_text('{"holdings": []}', encoding="utf-8")
+    calendar = _calendar(date(2026, 12, 1), date(2026, 12, 18))
+    thursday = datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc)
+    result = publish_weekly(
+        str(tmp_path), panel, holdings_path=str(holdings), capital=2000,
+        now=thursday, calendar=calendar)
+    text = open(result["path"], encoding="utf-8").read()
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Next session New York: 2026-12-04 09:30" in text
+    assert "The Saturday note is the one to act on." in text
+    assert result["orders_sent"] == 0
 
 
 def test_next_open_after_a_saturday_is_monday_new_york():

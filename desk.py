@@ -682,6 +682,26 @@ def cmd_lifecycle_record(cfg, account, check, evidence):
     return 0
 
 
+def _notify_calendar(today):
+    """Paper sessions around today, so a holiday Monday is not treated as an open.
+
+    A missing secret or a failed read leaves the calendar empty. The note then
+    uses weekdays. This does not construct an order writer.
+    """
+    from datetime import datetime, timedelta
+    if SS.missing_names(ROOT, ("ALPACA_PAPER_KEY_ID", "ALPACA_PAPER_SECRET")):
+        return None
+    try:
+        from sakibdesk.alpaca import PaperReader
+        reader = PaperReader(_secret("ALPACA_PAPER_KEY_ID"), _secret("ALPACA_PAPER_SECRET"))
+        start = (datetime.fromisoformat(today) - timedelta(days=14)).date().isoformat()
+        end = (datetime.fromisoformat(today) + timedelta(days=21)).date().isoformat()
+        return reader.calendar(start, end) or None
+    except Exception as exc:
+        print("Calendar read failed, using weekdays. " + SS.redact(str(exc)))
+        return None
+
+
 def _momo_notify(args):
     """Dry-run weekly note. Never constructs an order writer."""
     from datetime import datetime
@@ -709,6 +729,7 @@ def _momo_notify(args):
     sleeve = SleeveConfig(ROOT)
     journal = Journal(journal_path(ROOT), sleeve)
     holdings = os.path.join(ROOT, "config", "momo_holdings.json")
+    calendar = _notify_calendar(today)
 
     def _deliver(handle):
         return RP.deliver(handle, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
@@ -716,7 +737,7 @@ def _momo_notify(args):
     try:
         result = publish_weekly(
             ROOT, panel, holdings_path=holdings, capital=float(getattr(args, "capital", None) or 2000),
-            journal=journal, deliver=_deliver)
+            journal=journal, deliver=_deliver, calendar=calendar)
     except Exception as exc:
         eid = journal.event(
             "MOMO_EXCEPTION",
