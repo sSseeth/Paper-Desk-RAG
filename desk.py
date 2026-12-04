@@ -682,8 +682,127 @@ def cmd_lifecycle_record(cfg, account, check, evidence):
     return 0
 
 
-def cmd_momo(submit):
-    """Paper momentum sleeve. Dry run unless submit is true. Does not open the desk journal."""
+def _momo_notify(args):
+    """Dry-run weekly note. Never constructs an order writer."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from sakibdesk.journal import Journal
+    from sakibdesk.momo import (
+        PaperEndpointError, assert_paper_endpoint, cache_panel, journal_path,
+        notify_event,
+    )
+    from sakibdesk.momo import SleeveConfig
+    from sakibdesk.weekly import publish_weekly
+    try:
+        assert_paper_endpoint()
+    except PaperEndpointError as exc:
+        print(str(exc))
+        return 2
+    if getattr(args, "submit", False):
+        print("Notify does not submit orders.")
+    ny = ZoneInfo("America/New_York")
+    today = datetime.now(ny).date().isoformat()
+    panel, missing, _names = cache_panel(ROOT, today)
+    if panel is None:
+        print("No cached SPY bars. Nothing was sent.")
+        return 2
+    sleeve = SleeveConfig(ROOT)
+    journal = Journal(journal_path(ROOT), sleeve)
+    holdings = os.path.join(ROOT, "config", "momo_holdings.json")
+
+    def _deliver(handle):
+        return RP.deliver(handle, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
+
+    try:
+        result = publish_weekly(
+            ROOT, panel, holdings_path=holdings, capital=float(getattr(args, "capital", None) or 2000),
+            journal=journal, deliver=_deliver)
+    except Exception as exc:
+        eid = journal.event(
+            "MOMO_EXCEPTION",
+            {"series": "momo-sleeve", "error": SS.redact(str(exc)), "orders_sent": 0},
+            "MOMO3")
+        notify_event(journal, eid, {"kind": "MOMO_EXCEPTION", "error": SS.redact(str(exc))})
+        RP.deliver(journal, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
+        print("Notify failed. No order was sent. " + SS.redact(str(exc)))
+        return 2
+    print(result["message"])
+    print(f"Wrote {result['path']}")
+    delivery = result.get("delivery") or {}
+    if delivery.get("skipped"):
+        print("Notifier skipped: " + str(delivery.get("skipped")))
+    else:
+        print(f"Notifier sent {delivery.get('sent', 0)}.")
+    if missing:
+        print(f"Missing bars, skipped: {len(missing)}")
+    print("No order was sent.")
+    return 0
+
+
+def cmd_review(no_refresh):
+    """Research review. Refreshes bars when it can. Never submits and never edits config."""
+    from datetime import datetime, timedelta
+    from sakibdesk.backtest.data import load_cache
+    from sakibdesk.backtest.rotating import WARMUP_DAYS, fetch_split_daily, load_universe, research_universe
+    from sakibdesk.journal import Journal
+    from sakibdesk.momo import PaperEndpointError, assert_paper_endpoint, journal_path
+    from sakibdesk.momo import SleeveConfig
+    from sakibdesk.review_report import run_review, summary_text, write_review
+    try:
+        assert_paper_endpoint()
+    except PaperEndpointError as exc:
+        print(str(exc))
+        return 2
+    start_hash = Config(ROOT).config_hash
+    momo_before = open(os.path.join(ROOT, "momo.json"), "rb").read()
+    note = "cache only"
+    if not no_refresh and not SS.missing_names(ROOT, ("ALPACA_PAPER_KEY_ID", "ALPACA_PAPER_SECRET")):
+        try:
+            doc = load_universe(ROOT)
+            symbols, _extras = research_universe(Config(ROOT), doc)
+            end = datetime.now().date().isoformat()
+            start = (datetime.now().date() - timedelta(days=WARMUP_DAYS + 365 * 6)).isoformat()
+            fetch_split_daily(ROOT, symbols, start, end, os.path.join(ROOT, "data", "backtest_cache"))
+            note = "cache refreshed from the market-data host"
+        except Exception as exc:
+            note = "refresh failed, using the cache: " + SS.redact(str(exc))
+            print(note)
+    doc = load_universe(ROOT)
+    symbols, _extras = research_universe(Config(ROOT), doc)
+    histories, _missing = load_cache(os.path.join(ROOT, "data", "backtest_cache"), symbols)
+    spy = histories.get("SPY")
+    if spy is None or len(spy.dates) < 2:
+        print("No cached SPY bars. Nothing was sent.")
+        return 2
+    try:
+        body = run_review(ROOT, histories, list(spy.dates), refresh_note=note)
+    except Exception as exc:
+        print("Review failed. No order was sent. " + SS.redact(str(exc)))
+        return 2
+    json_path, md_path = write_review(ROOT, body)
+    text = summary_text(body)
+    journal = Journal(journal_path(ROOT), SleeveConfig(ROOT))
+    eid = journal.event("MOMO_REVIEW_NOTE", {"series": "momo-sleeve", "text": text, "orders_sent": 0}, "MOMO3")
+    from sakibdesk.momo import notify_event
+    notify_event(journal, eid, {"kind": "MOMO_REVIEW_NOTE", "text": text})
+    delivery = RP.deliver(journal, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
+    print(text)
+    print(f"Wrote {md_path}")
+    print(f"Wrote {json_path}")
+    if delivery.get("skipped"):
+        print("Notifier skipped: " + str(delivery.get("skipped")))
+    if open(os.path.join(ROOT, "momo.json"), "rb").read() != momo_before or Config(ROOT).config_hash != start_hash:
+        print("Refused: a config file changed during the review.")
+        return 2
+    print("Configured rule unchanged. No order was sent.")
+    return 0
+
+
+def cmd_momo(args):
+    """Paper momentum sleeve. Dry run unless submit is true. --notify never submits."""
+    if getattr(args, "notify", False):
+        return _momo_notify(args)
+    submit = bool(getattr(args, "submit", False))
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
     from sakibdesk.momo import (
@@ -840,7 +959,17 @@ def main(argv=None):
         help="Paper-only 12-1 momentum sleeve. Dry run unless --submit. Does not change the desk.")
     mo.add_argument("--submit", action="store_true",
                     help="Submit fractional day-market orders on the Alpaca paper host. "
-                         "Without this flag the command only prints the plan.")
+                         "Without this flag the command only prints the plan. "
+                         "--notify never submits, even with this flag.")
+    mo.add_argument("--notify", action="store_true",
+                    help="Dry run. Send the next-open top-3 note. Does not submit an order.")
+    mo.add_argument("--capital", type=float, default=2000.0,
+                    help="Dollars for the --notify equal-weight sizes. Default: 2000.")
+    rv = sub.add_parser(
+        "review",
+        help="Research review of the rotating grid and the other families. Does not trade or edit config.")
+    rv.add_argument("--no-refresh", action="store_true",
+                    help="Use the bar cache as it is. The default tries a read-only refresh first.")
     bt = sub.add_parser(
         "backtest",
         help="Historical backtest of the stock and wheel books. Does not touch the journal.")
@@ -893,7 +1022,9 @@ def main(argv=None):
         from sakibdesk.backtest.cli import run_cli
         return run_cli(ROOT, a)
     if a.cmd == "momo":
-        return cmd_momo(bool(a.submit))
+        return cmd_momo(a)
+    if a.cmd == "review":
+        return cmd_review(bool(a.no_refresh))
     if a.cmd == "self-test":
         return cmd_self_test()
     account = a.account
