@@ -796,6 +796,66 @@ def cmd_frequency(focus):
     return 0
 
 
+def cmd_pit():
+    """Point-in-time study from the local cache and membership file. Does not trade."""
+    from sakibdesk.backtest.pit import load_snapshots, membership_events, run_pit_study, write_pit
+    start_hash = Config(ROOT).config_hash
+    membership = os.path.join(ROOT, "data", "sp500_pit.csv")
+    if not os.path.exists(membership):
+        print("No data/sp500_pit.csv. Nothing was sent.")
+        return 2
+    from sakibdesk.backtest.data import load_cache
+    snapshots = load_snapshots(membership)
+    events = membership_events(snapshots)
+    symbols = sorted({symbol for _day, members in events for symbol in members})
+    symbols.extend(["SPY", "QQQ", "RSP"])
+    histories, missing = load_cache(os.path.join(ROOT, "data", "backtest_cache"), symbols)
+    if histories.get("SPY") is None:
+        print("No cached SPY bars. Nothing was sent.")
+        return 2
+    result = run_pit_study(histories, events, [], [])
+    report = {
+        "label": "RESEARCH",
+        "orders": "none",
+        "config_hash": start_hash,
+        "recommendation_text": result["decision"]["sentence"],
+        "decision_rule": (
+            "Take the highest no-fee total return on the longest point-in-time span. "
+            "Recommend that variant and cadence only if it also beats weekly "
+            "rot_n3_lb12_1_none on the 10-year span. Otherwise stay."
+        ),
+        "method": (
+            "Universe is the fja05680 S&P 500 history, extended by dated S&P announcements "
+            "after 2026-08-18. The desk watchlist is not point-in-time, so it is omitted. "
+            "Headline delisting exit is the last close, or zero for a bankruptcy Q ticker "
+            "or a missing close. No per-fill dollar fee on the headline. 1x is a $2,000 account "
+            "with a $1 overlay."
+        ),
+        "coverage": result["coverage"],
+        "picks": result["picks"],
+        "picks_note": (
+            f"Top 3 on {result['last_day']} from names in the index that day with a prior close. "
+            f"Members that day: {result['members_on_last_day']}. "
+            f"Without a close: {', '.join(result['unpriced_on_last_day']) or 'none'}."
+        ),
+        "spans": result["spans"],
+        "sensitivity": result["sensitivity"],
+        "intraday": {"note": "Hourly cache was not attached to this run."},
+        "french": [],
+        "missing_files": missing,
+    }
+    directory = os.path.join(ROOT, "reports", "pit")
+    json_path, md_path = write_pit(directory, report)
+    print(report["recommendation_text"])
+    print(f"Wrote {md_path}")
+    print(f"Wrote {json_path}")
+    if Config(ROOT).config_hash != start_hash:
+        print("Refused: the desk config hash changed.")
+        return 2
+    print("Research only. No order was sent.")
+    return 0
+
+
 def cmd_horizon():
     """Research long-horizon study. Industries from Ken French. Does not trade."""
     from sakibdesk.backtest.industries import (
@@ -1077,6 +1137,9 @@ def main(argv=None):
     sub.add_parser(
         "horizon",
         help="RESEARCH long-horizon momentum study. Does not trade or edit the live rule.")
+    sub.add_parser(
+        "pit",
+        help="RESEARCH point-in-time S&P 500 momentum. Does not trade or edit the live rule.")
     bt = sub.add_parser(
         "backtest",
         help="Historical backtest of the stock and wheel books. Does not touch the journal.")
@@ -1136,6 +1199,8 @@ def main(argv=None):
         return cmd_frequency(bool(a.focus))
     if a.cmd == "horizon":
         return cmd_horizon()
+    if a.cmd == "pit":
+        return cmd_pit()
     if a.cmd == "self-test":
         return cmd_self_test()
     account = a.account
