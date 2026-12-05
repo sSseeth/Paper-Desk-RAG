@@ -28,6 +28,8 @@ reports/*
 !reports/frequency/**
 !reports/longhorizon/
 !reports/longhorizon/**
+!reports/pit/
+!reports/pit/**
 logs/
 state/
 *.db
