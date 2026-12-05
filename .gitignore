@@ -26,6 +26,8 @@ data/*
 reports/*
 !reports/frequency/
 !reports/frequency/**
+!reports/longhorizon/
+!reports/longhorizon/**
 logs/
 state/
 *.db

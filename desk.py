@@ -796,6 +796,48 @@ def cmd_frequency(focus):
     return 0
 
 
+def cmd_horizon():
+    """Research long-horizon study. Industries from Ken French. Does not trade."""
+    from sakibdesk.backtest.industries import (
+        assemble_report,
+        attach_stock_market,
+        load_industry_bundle,
+        prior_stock_blocks,
+        run_industry_spans,
+        write_percent_report,
+    )
+    start_hash = Config(ROOT).config_hash
+    french_dir = os.path.join(ROOT, "data", "french")
+    bundle = load_industry_bundle(french_dir)
+    if bundle is None:
+        print("Ken French 49-industry daily file was not in data/french. Nothing was sent.")
+        return 2
+    directory = os.path.join(ROOT, "reports", "longhorizon")
+    prior_path = os.path.join(directory, "long_horizon.json")
+    stock = None
+    mapping = []
+    mapping_note = "No symbol map was supplied."
+    if os.path.exists(prior_path):
+        with open(prior_path, encoding="utf-8") as handle:
+            prior = json.load(handle)
+        stock = prior_stock_blocks(prior)
+        mapping = prior.get("mapping") or []
+        mapping_note = prior.get("mapping_note") or mapping_note
+    if stock and bundle.get("market"):
+        stock = attach_stock_market(stock, bundle["market"])
+    spans, latest = run_industry_spans(bundle["vw"], bundle["ew"], bundle["market"])
+    report = assemble_report(spans, latest, stock, mapping, mapping_note, start_hash)
+    json_path, md_path = write_percent_report(directory, report)
+    print(report["recommendation_text"])
+    print(f"Wrote {md_path}")
+    print(f"Wrote {json_path}")
+    if Config(ROOT).config_hash != start_hash:
+        print("Refused: the desk config hash changed.")
+        return 2
+    print("Research only. No order was sent.")
+    return 0
+
+
 def cmd_review(no_refresh):
     """Research review. Refreshes bars when it can. Never submits and never edits config."""
     from datetime import datetime, timedelta
@@ -1032,6 +1074,9 @@ def main(argv=None):
         help="RESEARCH rebalance-frequency study. Does not trade or edit the live rule.")
     fq.add_argument("--focus", action="store_true",
                     help="Run the five named variants only. The default runs the full rotating grid.")
+    sub.add_parser(
+        "horizon",
+        help="RESEARCH long-horizon momentum study. Does not trade or edit the live rule.")
     bt = sub.add_parser(
         "backtest",
         help="Historical backtest of the stock and wheel books. Does not touch the journal.")
@@ -1089,6 +1134,8 @@ def main(argv=None):
         return cmd_review(bool(a.no_refresh))
     if a.cmd == "frequency":
         return cmd_frequency(bool(a.focus))
+    if a.cmd == "horizon":
+        return cmd_horizon()
     if a.cmd == "self-test":
         return cmd_self_test()
     account = a.account
