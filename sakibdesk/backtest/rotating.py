@@ -390,7 +390,36 @@ class RankBook:
 
 
 def _iso(day):
-    return date.fromisoformat(day).isocalendar()[:2]
+    return date.fromisoformat(str(day)[:10]).isocalendar()[:2]
+
+
+# How often the book is rebuilt. Weekly is the live research rule.
+CADENCES = ("session", "2session", "3session", "weekly", "2week", "monthly")
+
+
+def rebalance_due(cadence, day, prev, session_index, week_index):
+    """True when this session is a rebalance for `cadence`.
+
+    `session_index` counts sessions in the slice, starting at 0.
+    `week_index` counts ISO weeks in the slice, starting at 0. It advances
+    on the first session of each new week. Monthly uses the first session
+    of each calendar month. A missing Monday is already absent from the
+    session list, so the next session is the week's first open.
+    """
+    if cadence == "session":
+        return True
+    if cadence == "2session":
+        return session_index % 2 == 0
+    if cadence == "3session":
+        return session_index % 3 == 0
+    new_week = prev is None or _iso(day) != _iso(prev)
+    if cadence == "weekly":
+        return new_week
+    if cadence == "2week":
+        return new_week and week_index % 2 == 0
+    if cadence == "monthly":
+        return prev is None or str(day)[:7] != str(prev)[:7]
+    raise ValueError("unknown cadence " + str(cadence))
 
 
 def _bps(symbol, cost_mult):
@@ -518,12 +547,17 @@ def _snapshot(positions, panel, index, day):
 
 
 def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
-             book, rules=None):
-    """Weekly open rebalance. Each slice starts flat.
+             book, rules=None, cadence="weekly", signal_index_of=None, clocks=None):
+    """Rebalance on `cadence`. Each slice starts flat.
 
-    Sells happen before buys. A name that leaves the top N is sold at the
-    open. Stayers are resized to equal weight. The sample-end flatten marks
-    open P&L; the snapshot is the book before that flatten.
+    The default cadence is the first session of each ISO week. Sells happen
+    before buys. A name that leaves the top N is sold at the open. Stayers
+    are resized to equal weight. The sample-end flatten marks open P&L; the
+    snapshot is the book before that flatten. `signal_index_of(day)` can
+    point an intraday bar at the daily rank index. The rank and the regime
+    both use that index, so neither reads the rebalance bar's close.
+    `clocks` is an optional set of HH:MM strings. When it is set, the book
+    marks every session and rebalances only at those times.
     """
     rules = rules or book.rules
     cash = float(capital)
@@ -544,10 +578,11 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
     def _rebalance(day, index):
         nonlocal cash, cost_total, traded, last_watch, last_targets
         nonlocal last_rebalance, last_state
-        scored = book.ranked(variant.lookback, variant.skip, index)
+        signal_index = signal_index_of(day) if signal_index_of else index
+        scored = book.ranked(variant.lookback, variant.skip, signal_index)
         symbols = [symbol for _value, symbol in scored]
         watch, _dropped, _added = rotation_diff([], symbols, rules.watchlist_size)
-        state = book.regime(index)
+        state = book.regime(signal_index)
         targets = holdings_for(watch, variant.n, variant.regime, state)
         last_watch = watch
         last_targets = list(targets)
@@ -605,12 +640,20 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
             "date": day, "watch": list(watch), "targets": list(tradable), "state": state,
         })
 
+    session_index = 0
+    week_index = 0
     for day in sessions:
         index = panel.index.get(day)
         if index is None:
             continue
-        if prev is None or _iso(day) != _iso(prev):
+        if prev is not None and _iso(day) != _iso(prev):
+            week_index += 1
+        due = rebalance_due(cadence, day, prev, session_index, week_index)
+        if clocks is not None:
+            due = str(day)[11:16] in clocks
+        if due:
             _rebalance(day, index)
+        session_index += 1
         if positions:
             held_marks += 1
         curve.append({"date": day, "equity": round(_mark(cash, positions, panel, index), 2)})
@@ -642,7 +685,9 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
     metrics = summarise(capital, sessions[0] if sessions else "1970-01-01", curve, closed)
     years = 0.0
     if len(sessions) >= 2:
-        years = (date.fromisoformat(sessions[-1]) - date.fromisoformat(sessions[0])).days / 365.25
+        start_day = str(sessions[0])[:10]
+        end_day = str(sessions[-1])[:10]
+        years = (date.fromisoformat(end_day) - date.fromisoformat(start_day)).days / 365.25
     avg_equity = (sum(point["equity"] for point in curve) / len(curve)) if curve else float(capital)
     turnover = (traded / 2.0) / avg_equity / years if avg_equity and years > 0 else None
     status = "ok" if closed else "no_signal"

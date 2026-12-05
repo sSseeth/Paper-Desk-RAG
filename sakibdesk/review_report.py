@@ -51,8 +51,23 @@ def slice_sessions(sessions, end, months):
     return [day for day in sessions if start <= day <= end]
 
 
+def _higher(row, rule, key):
+    if row is None or rule is None:
+        return False
+    left = row.get(key)
+    right = rule.get(key)
+    if left is None or right is None:
+        return False
+    return left > right
+
+
 def rule_vs_selected(report, rule_id):
-    """Rank of the configured rule against the walk-forward selection."""
+    """Rank of the configured rule, and every variant ranked above it.
+
+    Rank uses out-of-sample Sharpe. A variant above the rule beat it on
+    Sharpe, on return, or on both. The walk-forward selection can be the
+    rule itself while other variants still rank higher out of sample.
+    """
     rows = list(report.get("ranked_oos") or [])
     ordered = sorted(
         rows,
@@ -65,17 +80,16 @@ def rule_vs_selected(report, rule_id):
     rule = next((row for row in rows if row.get("id") == rule_id), None)
     selected_id = report.get("selected_id")
     selected = next((row for row in rows if row.get("id") == selected_id), None)
-    other = selected_id not in (None, rule_id)
-
-    def _above(left, right, key):
-        if not other or left is None or right is None:
-            return False
-        a = left.get(key)
-        b = right.get(key)
-        if a is None or b is None:
-            return False
-        return a > b
-
+    ahead = []
+    if place is not None:
+        for row in ordered[:place - 1]:
+            ahead.append({
+                "id": row.get("id"),
+                "sharpe": row.get("sharpe"),
+                "total_return": row.get("total_return"),
+                "beat_sharpe": _higher(row, rule, "sharpe"),
+                "beat_return": _higher(row, rule, "total_return"),
+            })
     return {
         "rule_id": rule_id,
         "rank": place,
@@ -87,8 +101,9 @@ def rule_vs_selected(report, rule_id):
         "selected_sharpe": None if selected is None else selected.get("sharpe"),
         "selected_return": None if selected is None else selected.get("total_return"),
         "selected_max_drawdown": None if selected is None else selected.get("max_drawdown"),
-        "another_beat_sharpe": _above(selected, rule, "sharpe"),
-        "another_beat_return": _above(selected, rule, "total_return"),
+        "ahead": ahead,
+        "another_beat_sharpe": any(item["beat_sharpe"] for item in ahead),
+        "another_beat_return": any(item["beat_return"] for item in ahead),
     }
 
 
@@ -214,11 +229,23 @@ def summary_text(body):
         if row.get("skipped"):
             lines.append(f"{row['window']}: {row['skipped']}.")
             continue
+        ahead = row.get("ahead") or []
+        if not ahead:
+            beaten = "No other variant ranked above it."
+        else:
+            named = "; ".join(
+                f"{item['id']} Sharpe {item.get('sharpe')} return {item.get('total_return')}"
+                for item in ahead
+            )
+            on_sharpe = [item["id"] for item in ahead if item.get("beat_sharpe")]
+            on_return = [item["id"] for item in ahead if item.get("beat_return")]
+            beaten = (
+                "Variants ranked above it: " + named + ". "
+                "Beat it on Sharpe: " + (", ".join(on_sharpe) if on_sharpe else "none") + ". "
+                "Beat it on return: " + (", ".join(on_return) if on_return else "none") + "."
+            )
         lines.append(
-            f"{row['window']}: rank {row.get('rank')} of {row.get('count')}. "
-            f"Another variant beat it on Sharpe: {'yes' if row.get('another_beat_sharpe') else 'no'}"
-            f" ({row.get('selected_id')}). "
-            f"On return: {'yes' if row.get('another_beat_return') else 'no'}. "
+            f"{row['window']}: rank {row.get('rank')} of {row.get('count')}. {beaten} "
             f"Drawdown rule {row.get('rule_max_drawdown')} "
             f"selected {row.get('selected_max_drawdown')}.")
     lines.append(body.get("note") or "Research, not advice. No order is sent.")

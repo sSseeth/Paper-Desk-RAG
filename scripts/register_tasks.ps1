@@ -9,6 +9,10 @@
 # not ask for a password. Pass -RunWhetherLoggedOn to request the other
 # setting. Windows then asks for the account password and stores it in the
 # task. This script never writes that password into the repository.
+#
+# Missed runs start after a restart or shutdown (StartWhenAvailable). A
+# failed start is retried 3 times, 10 minutes apart. The tasks may run on
+# battery. Running this script again replaces both tasks (-Force).
 
 param(
     [switch]$RunWhetherLoggedOn
@@ -35,7 +39,8 @@ function New-LoggedOnPrincipal {
 }
 
 $Principal = New-LoggedOnPrincipal
-$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10)
 
 $NotifyAction = New-ScheduledTaskAction -Execute $Python -Argument "`"$Desk`" momo --notify" -WorkingDirectory $Repo
 $NotifyTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday -At 9:00am
@@ -64,6 +69,11 @@ $ReviewXml = @"
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <AllowStartOnDemand>true</AllowStartOnDemand>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RestartOnFailure>
+      <Interval>PT10M</Interval>
+      <Count>3</Count>
+    </RestartOnFailure>
     <Enabled>true</Enabled>
   </Settings>
   <Triggers>

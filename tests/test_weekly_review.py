@@ -10,14 +10,16 @@ from sakibdesk.backtest.rotating import build_panel
 from sakibdesk.config import Config
 from sakibdesk.journal import Journal
 from sakibdesk.momo import SleeveConfig
-from sakibdesk.review_report import run_review, write_review
+from sakibdesk.review_report import rule_vs_selected, run_review, summary_text, write_review
 from sakibdesk.weekly import (
+    format_clocks,
     lists_versus_holdings,
     load_holdings_symbols,
+    midweek_note,
     next_cash_open,
+    next_weekly_rebalance_open,
     publish_weekly,
     weekly_message,
-    format_clocks,
 )
 from sakibdesk import reports as RP
 
@@ -70,9 +72,77 @@ def test_message_lists_the_top_three_and_the_diff():
     assert "WIN1" in text and "25.00%" in text and "40.00" in text and "666.67" in text
     assert "SELL (held, no longer in the top 3): AAA" in text
     assert "BUY (in the top 3, not held): CCC, DDD" in text
-    assert "New York: 2026-12-07 09:30 EST" in text
-    assert "Sydney: 2026-12-08 01:30 AEDT" in text
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30 EST" in text
+    assert "Next weekly rebalance open Sydney: 2026-12-08 01:30 AEDT" in text
     assert "Research, not advice. No order is sent." in text
+
+
+def _calendar(start, end, holidays=()):
+    out = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5 and day.isoformat() not in holidays:
+            out.append({"date": day.isoformat(), "open": "09:30", "close": "16:00"})
+        day += timedelta(days=1)
+    return out
+
+
+def test_weekly_rebalance_open_is_the_next_iso_week():
+    calendar = _calendar(date(2026, 12, 1), date(2026, 12, 18))
+    # Thursday afternoon in New York. The next session is Friday, not the rebalance.
+    thursday = datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc)
+    weekly = next_weekly_rebalance_open(thursday, calendar)
+    session = next_cash_open(thursday, calendar)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    session_ny, session_syd = format_clocks(session)
+    assert weekly_ny.startswith("2026-12-07 09:30")
+    assert weekly_syd.startswith("2026-12-08 01:30")
+    assert session_ny.startswith("2026-12-04 09:30")
+    assert session_syd.startswith("2026-12-05 01:30")
+    assert midweek_note(thursday, weekly) is True
+    text = weekly_message(
+        "2026-12-03", [], 2000, [], [], weekly_ny, weekly_syd, session_ny, session_syd,
+        midweek=True)
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Next session New York: 2026-12-04 09:30" in text
+    assert "The Saturday note is the one to act on." in text
+
+    # Saturday after Friday's close. The weekly open is still Monday.
+    saturday = datetime(2026, 12, 5, 15, 0, tzinfo=timezone.utc)
+    weekly = next_weekly_rebalance_open(saturday, calendar)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    assert weekly_ny.startswith("2026-12-07 09:30")
+    assert weekly_syd.startswith("2026-12-08 01:30")
+    assert midweek_note(saturday, weekly) is False
+    text = weekly_message(
+        "2026-12-05", [], 2000, [], [], weekly_ny, weekly_syd, weekly_ny, weekly_syd,
+        midweek=False)
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Saturday note" not in text
+
+    # Monday is a holiday, so the week's first session is Tuesday.
+    holiday = _calendar(date(2026, 12, 1), date(2026, 12, 18), holidays={"2026-12-07"})
+    weekly = next_weekly_rebalance_open(saturday, holiday)
+    weekly_ny, weekly_syd = format_clocks(weekly)
+    assert weekly_ny.startswith("2026-12-08 09:30")
+    assert weekly_syd.startswith("2026-12-09 01:30")
+
+
+def test_weekly_file_uses_the_rebalance_open_not_the_next_session(tmp_path):
+    panel = _panel()
+    open(tmp_path / "momo.json", "wb").write(open(os.path.join(ROOT, "momo.json"), "rb").read())
+    holdings = tmp_path / "hold.json"
+    holdings.write_text('{"holdings": []}', encoding="utf-8")
+    calendar = _calendar(date(2026, 12, 1), date(2026, 12, 18))
+    thursday = datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc)
+    result = publish_weekly(
+        str(tmp_path), panel, holdings_path=str(holdings), capital=2000,
+        now=thursday, calendar=calendar)
+    text = open(result["path"], encoding="utf-8").read()
+    assert "Next weekly rebalance open New York: 2026-12-07 09:30" in text
+    assert "Next session New York: 2026-12-04 09:30" in text
+    assert "The Saturday note is the one to act on." in text
+    assert result["orders_sent"] == 0
 
 
 def test_next_open_after_a_saturday_is_monday_new_york():
@@ -180,3 +250,42 @@ def test_task_scripts_use_the_script_directory():
     assert "desk.py" in register or "$Desk" in register
     assert "PaperDeskMomoWeeklyNote" in register
     assert "PaperDeskMonthlyReview" in register
+    assert "StartWhenAvailable" in register
+    assert "RestartCount 3" in register
+    assert "RestartInterval" in register
+    assert "AllowStartIfOnBatteries" in register
+    assert "DontStopIfGoingOnBatteries" in register
+    assert "-Force" in register
+
+
+def test_rank_names_every_variant_above_the_rule():
+    # The configured rule won the in-sample pick, so the old check compared
+    # it with itself and said nothing beat it, while four names rank higher.
+    report = {
+        "selected_id": "rot_n3_lb12_1_none",
+        "ranked_oos": [
+            {"id": "rot_n3_lb12_1_none", "sharpe": 0.5, "total_return": 0.20, "max_drawdown": 0.15},
+            {"id": "rot_a", "sharpe": 1.2, "total_return": 0.40, "max_drawdown": 0.25},
+            {"id": "rot_b", "sharpe": 1.0, "total_return": 0.10, "max_drawdown": 0.22},
+            {"id": "rot_c", "sharpe": 0.8, "total_return": 0.90, "max_drawdown": 0.30},
+            {"id": "rot_d", "sharpe": 0.6, "total_return": 0.30, "max_drawdown": 0.18},
+        ],
+    }
+    row = rule_vs_selected(report, "rot_n3_lb12_1_none")
+    assert row["rank"] == 5
+    assert row["count"] == 5
+    assert row["another_beat_sharpe"] is True
+    assert row["another_beat_return"] is True
+    assert [item["id"] for item in row["ahead"]] == ["rot_a", "rot_b", "rot_c", "rot_d"]
+    by_id = {item["id"]: item for item in row["ahead"]}
+    assert by_id["rot_b"]["beat_sharpe"] is True
+    assert by_id["rot_b"]["beat_return"] is False
+    text = summary_text({"month": "2026-12", "configured_rule": "rot_n3_lb12_1_none", "windows": [
+        {"window": "full_out_of_sample", **row},
+    ]})
+    assert "rank 5 of 5" in text
+    assert "rot_a Sharpe 1.2 return 0.4" in text
+    assert "rot_b Sharpe 1.0 return 0.1" in text
+    assert "Beat it on Sharpe: rot_a, rot_b, rot_c, rot_d" in text
+    assert "Beat it on return: rot_a, rot_c, rot_d" in text
+    assert "No other variant ranked above it" not in text

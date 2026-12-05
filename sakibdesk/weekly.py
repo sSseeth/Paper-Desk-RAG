@@ -6,7 +6,7 @@ and is not recorded as an order failure.
 
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sakibdesk.calendar_util import NY, Session
@@ -49,23 +49,84 @@ def lists_versus_holdings(held, targets):
     return sells, buys
 
 
+def _aware(now):
+    if now.tzinfo is None:
+        return now.replace(tzinfo=timezone.utc)
+    return now
+
+
+def _session_rows(now, calendar):
+    """(session date, open as UTC) from the broker calendar, or weekdays at 9:30 New York."""
+    if calendar:
+        rows = []
+        for row in calendar:
+            rows.append((date_of(row["date"]), Session(row).open))
+        rows.sort()
+        return rows
+    local = _aware(now).astimezone(NY)
+    # Start at this ISO week's Monday so a mid-week run still sees that Monday's open.
+    day = local.date() - timedelta(days=local.date().weekday())
+    rows = []
+    for _ in range(28):
+        if day.weekday() < 5:
+            opened = datetime(day.year, day.month, day.day, 9, 30, tzinfo=NY).astimezone(timezone.utc)
+            rows.append((day, opened))
+        day = day + timedelta(days=1)
+    return rows
+
+
+def date_of(value):
+    return value if hasattr(value, "year") else date.fromisoformat(str(value)[:10])
+
+
 def next_cash_open(now, calendar=None):
     """Next regular US cash open at or after `now`, as an aware UTC datetime."""
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
-    for row in calendar or []:
-        opened = Session(row).open
+    now = _aware(now)
+    for _day, opened in _session_rows(now, calendar):
         if opened >= now:
             return opened
-    local = now.astimezone(NY)
-    day = local.date()
-    for _ in range(10):
-        if day.weekday() < 5:
-            opened = datetime(day.year, day.month, day.day, 9, 30, tzinfo=NY)
-            if opened >= local:
-                return opened.astimezone(timezone.utc)
-        day = day + timedelta(days=1)
     return now
+
+
+def next_weekly_rebalance_open(now, calendar=None):
+    """First trading session of the next ISO week, or this week's if it has not opened.
+
+    The sleeve trades on that open only. A holiday Monday is skipped when the
+    calendar omits it, so the rebalance is the next listed session in that week.
+    """
+    now = _aware(now)
+    rows = _session_rows(now, calendar)
+    if not rows:
+        return now
+    ny_day = now.astimezone(NY).date()
+    this_week = ny_day.isocalendar()[:2]
+
+    def first_in(week):
+        for day, opened in rows:
+            if day.isocalendar()[:2] == week:
+                return opened
+        return None
+
+    this_open = first_in(this_week)
+    if this_open is not None and this_open >= now:
+        return this_open
+    later = [day for day, opened in rows if opened >= now and day.isocalendar()[:2] != this_week]
+    if not later:
+        return next_cash_open(now, calendar)
+    return first_in(min(day.isocalendar()[:2] for day in later))
+
+
+def midweek_note(now, rebalance_open):
+    """True when a later US session can still change the picks before the weekly open.
+
+    Saturday and Sunday are after Friday's close. The Saturday note is the one
+    to act on. A run on the rebalance morning is not mid-week.
+    """
+    now = _aware(now)
+    ny_day = now.astimezone(NY).date()
+    if ny_day.weekday() >= 5:
+        return False
+    return ny_day != rebalance_open.astimezone(NY).date()
 
 
 def format_clocks(opened):
@@ -104,11 +165,12 @@ def target_rows(panel, sleeve, capital):
     return as_of, rows
 
 
-def weekly_message(as_of, rows, capital, sells, buys, next_ny, next_syd):
+def weekly_message(as_of, rows, capital, sells, buys, rebalance_ny, rebalance_syd,
+                   session_ny=None, session_syd=None, midweek=False):
     """Plain text the notifier sends and the markdown file stores."""
     lines = [
         f"Momentum sleeve weekly note. As of {as_of}.",
-        f"Equal weight on ${capital:,.0f}. Top 3 for the next open:",
+        f"Equal weight on ${capital:,.0f}. Top 3 for the next weekly rebalance open:",
     ]
     if not rows:
         lines.append("  (no names passed the liquidity and lookback filters)")
@@ -122,8 +184,14 @@ def weekly_message(as_of, rows, capital, sells, buys, next_ny, next_syd):
             f"${row.get('dollars') or 0:.2f} ({row.get('shares') or 0} shares)")
     lines.append("SELL (held, no longer in the top 3): " + (", ".join(sells) if sells else "(none)"))
     lines.append("BUY (in the top 3, not held): " + (", ".join(buys) if buys else "(none)"))
-    lines.append(f"Next open New York: {next_ny}")
-    lines.append(f"Next open Sydney: {next_syd}")
+    lines.append(f"Next weekly rebalance open New York: {rebalance_ny}")
+    lines.append(f"Next weekly rebalance open Sydney: {rebalance_syd}")
+    if session_ny and session_syd:
+        lines.append(f"Next session New York: {session_ny}")
+        lines.append(f"Next session Sydney: {session_syd}")
+    if midweek:
+        lines.append(
+            "Picks may change before the weekly open. The Saturday note is the one to act on.")
     lines.append(ADVICE)
     return "\n".join(lines) + "\n"
 
@@ -144,9 +212,15 @@ def publish_weekly(root, panel, *, holdings_path, capital=2000.0, now=None, cale
     as_of, rows = target_rows(panel, sleeve, float(capital))
     held = load_holdings(holdings_path)
     sells, buys = lists_versus_holdings(held, [row["symbol"] for row in rows])
-    opened = next_cash_open(now or datetime.now(timezone.utc), calendar)
-    next_ny, next_syd = format_clocks(opened)
-    message = weekly_message(as_of or "unknown", rows, float(capital), sells, buys, next_ny, next_syd)
+    moment = now or datetime.now(timezone.utc)
+    rebalance = next_weekly_rebalance_open(moment, calendar)
+    session = next_cash_open(moment, calendar)
+    rebalance_ny, rebalance_syd = format_clocks(rebalance)
+    session_ny, session_syd = format_clocks(session)
+    message = weekly_message(
+        as_of or "unknown", rows, float(capital), sells, buys,
+        rebalance_ny, rebalance_syd, session_ny, session_syd,
+        midweek=midweek_note(moment, rebalance))
     path = write_weekly(root, as_of or "unknown", message)
     delivery = {"sent": 0, "skipped": "no journal"}
     if journal is not None:

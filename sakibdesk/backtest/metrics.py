@@ -49,7 +49,7 @@ def annualised(start_equity, end_equity, start_date, end_date):
     from datetime import date
     if start_equity <= 0 or end_equity <= 0:
         return None
-    days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days
+    days = (date.fromisoformat(str(end_date)[:10]) - date.fromisoformat(str(start_date)[:10])).days
     if days <= 0:
         return None
     years = days / 365.25
