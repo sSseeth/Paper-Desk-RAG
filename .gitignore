@@ -23,7 +23,9 @@ htmlcov/
 # input, so it is the one exception and is committed.
 data/*
 !data/sp500_constituents.json
-reports/
+reports/*
+!reports/frequency/
+!reports/frequency/**
 logs/
 state/
 *.db

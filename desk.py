@@ -760,6 +760,42 @@ def _momo_notify(args):
     return 0
 
 
+def cmd_frequency(focus):
+    """Research cadence study from the local bar cache. Does not trade."""
+    from sakibdesk.backtest.data import load_cache
+    from sakibdesk.backtest.frequency import run_frequency_study, write_frequency_report
+    from sakibdesk.backtest.rotating import load_universe, rank_symbols_of, research_universe
+    start_hash = Config(ROOT).config_hash
+    doc = load_universe(ROOT)
+    symbols, _extras = research_universe(Config(ROOT), doc)
+    histories, missing = load_cache(os.path.join(ROOT, "data", "backtest_cache"), symbols)
+    spy = histories.get("SPY")
+    if spy is None or len(spy.dates) < 2:
+        print("No cached daily bars. Nothing was sent.")
+        return 2
+    sessions = [day for day in spy.dates if "2021-01-04" <= day <= spy.dates[-1]]
+    names = rank_symbols_of(symbols)
+    hourly_dir = os.path.join(ROOT, "data", "backtest_cache", "hourly")
+    intraday = None
+    if os.path.exists(os.path.join(hourly_dir, "SPY.csv")):
+        from sakibdesk.backtest.frequency import run_hourly_comparison
+        intraday = run_hourly_comparison(hourly_dir, histories, names)
+    report = run_frequency_study(
+        histories, Config(ROOT), doc, sessions, names, full_grid=not focus, intraday=intraday)
+    directory = os.path.join(ROOT, "reports", "frequency")
+    json_path, md_path = write_frequency_report(directory, report)
+    print(report["recommendation_text"])
+    print(f"Wrote {md_path}")
+    print(f"Wrote {json_path}")
+    if missing:
+        print(f"Missing bars, skipped: {len(missing)}")
+    if Config(ROOT).config_hash != start_hash:
+        print("Refused: the desk config hash changed.")
+        return 2
+    print("Research only. No order was sent.")
+    return 0
+
+
 def cmd_review(no_refresh):
     """Research review. Refreshes bars when it can. Never submits and never edits config."""
     from datetime import datetime, timedelta
@@ -991,6 +1027,11 @@ def main(argv=None):
         help="Research review of the rotating grid and the other families. Does not trade or edit config.")
     rv.add_argument("--no-refresh", action="store_true",
                     help="Use the bar cache as it is. The default tries a read-only refresh first.")
+    fq = sub.add_parser(
+        "frequency",
+        help="RESEARCH rebalance-frequency study. Does not trade or edit the live rule.")
+    fq.add_argument("--focus", action="store_true",
+                    help="Run the five named variants only. The default runs the full rotating grid.")
     bt = sub.add_parser(
         "backtest",
         help="Historical backtest of the stock and wheel books. Does not touch the journal.")
@@ -1046,6 +1087,8 @@ def main(argv=None):
         return cmd_momo(a)
     if a.cmd == "review":
         return cmd_review(bool(a.no_refresh))
+    if a.cmd == "frequency":
+        return cmd_frequency(bool(a.focus))
     if a.cmd == "self-test":
         return cmd_self_test()
     account = a.account
