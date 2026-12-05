@@ -797,49 +797,40 @@ def cmd_frequency(focus):
 
 
 def cmd_horizon():
-    """Research long-horizon study from the local cache. Does not trade."""
-    from sakibdesk.backtest.data import cache_path, load_cache, load_csv
-    from sakibdesk.backtest.longhorizon import (
-        attach_hash,
-        load_french,
-        run_long_horizon,
-        write_long_horizon,
+    """Research long-horizon study. Industries from Ken French. Does not trade."""
+    from sakibdesk.backtest.industries import (
+        assemble_report,
+        attach_stock_market,
+        load_industry_bundle,
+        prior_stock_blocks,
+        run_industry_spans,
+        write_percent_report,
     )
-    from sakibdesk.backtest.rotating import load_universe, rank_symbols_of, research_universe
     start_hash = Config(ROOT).config_hash
-    doc = load_universe(ROOT)
-    symbols, _extras = research_universe(Config(ROOT), doc)
-    cache = os.path.join(ROOT, "data", "backtest_cache")
-    histories, missing = load_cache(cache, symbols)
-    spy = histories.get("SPY")
-    if spy is None or len(spy.dates) < 2:
-        print("No cached daily bars. Nothing was sent.")
+    french_dir = os.path.join(ROOT, "data", "french")
+    bundle = load_industry_bundle(french_dir)
+    if bundle is None:
+        print("Ken French 49-industry daily file was not in data/french. Nothing was sent.")
         return 2
-    names = rank_symbols_of(symbols)
-    gspc = load_csv(cache_path(cache, "GSPC"))
-    french = load_french(os.path.join(ROOT, "data", "french"))
-    hourly_dir = os.path.join(cache, "hourly")
-    reason_path = os.path.join(hourly_dir, "errors.txt")
-    hourly_reason = ""
-    if os.path.exists(reason_path):
-        with open(reason_path, encoding="utf-8") as handle:
-            hourly_reason = handle.read().strip()
-    report = attach_hash(
-        run_long_horizon(
-            histories, names, gspc, french, hourly_dir=hourly_dir,
-            hourly_missing_reason=hourly_reason),
-        start_hash,
-    )
     directory = os.path.join(ROOT, "reports", "longhorizon")
-    json_path, md_path = write_long_horizon(directory, report)
+    prior_path = os.path.join(directory, "long_horizon.json")
+    stock = None
+    mapping = []
+    mapping_note = "No symbol map was supplied."
+    if os.path.exists(prior_path):
+        with open(prior_path, encoding="utf-8") as handle:
+            prior = json.load(handle)
+        stock = prior_stock_blocks(prior)
+        mapping = prior.get("mapping") or []
+        mapping_note = prior.get("mapping_note") or mapping_note
+    if stock and bundle.get("market"):
+        stock = attach_stock_market(stock, bundle["market"])
+    spans, latest = run_industry_spans(bundle["vw"], bundle["ew"], bundle["market"])
+    report = assemble_report(spans, latest, stock, mapping, mapping_note, start_hash)
+    json_path, md_path = write_percent_report(directory, report)
     print(report["recommendation_text"])
-    print(report["evidence_note"])
     print(f"Wrote {md_path}")
     print(f"Wrote {json_path}")
-    if missing:
-        print(f"Missing bars, skipped: {len(missing)}")
-    if french is None:
-        print("Ken French zips were not in data/french. The 50- and 100-year proxy was skipped.")
     if Config(ROOT).config_hash != start_hash:
         print("Refused: the desk config hash changed.")
         return 2

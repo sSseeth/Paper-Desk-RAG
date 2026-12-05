@@ -1,500 +1,254 @@
 # Long horizon (RESEARCH)
 
-Stay on weekly rot_n3_lb12_1_none: its $2,000 no-fee result on the 25-year Yahoo span is 189496.7% (Sharpe 0.88), and monthly rot_n5_lb120_none leads that span (194965.1%, Sharpe 0.97) but does not also lead the 10-year span on both no-fee Sharpe and return.
+Stay on weekly rot_n3_lb12_1_none: it has the highest value-weight industry total return on the 100-year industry span (1,974,696,167.7%, CAGR 18.3%).
 
-The Ken French value-weight top momentum decile beat the CRSP market on total return over both the 50-year window and the full history from 1927. Geczy and Samonov, cited and not computed here, report a 0.40% average monthly winner-minus-loser excess from 1801 to 2012.
+On the value-weight industry grid, take the highest total return on the longest span (the 100-year window, or the full file when that window starts before the data). Recommend that lookback, regime, and cadence for the stock rule only when it also beats weekly rot_n3_lb12_1_none on total return over the 50-year industry span. Otherwise stay. Single-name results are shown beside the 2- to 25-year industry spans and do not outvote them.
 
-Among the five named variants and the six daily cadences, take the highest no-fee Sharpe at $2,000 on the longest Yahoo span that ran (25 years, else 10, else 5, else 2). Recommend a change only when that combo also has a higher no-fee return than weekly rot_n3_lb12_1_none on that span and leads on both no-fee Sharpe and return on the next shorter span. Hourly, 4-hour, and the French proxy do not enter the choice. Headline figures use no_fee (basis points, no $1-per-fill overlay). 1x adds $1 per fill.
+Industries are the Ken French 49 daily portfolios, value-weight in the headline and equal-weight beside it. Membership is set each June. The book holds the top 3 industries by trailing daily return: 12-1 (252 sessions, skip 21), 120 sessions, or 60 sessions, with no regime filter or a 200-session market filter. The filter uses the CRSP market (Mkt-RF+RF), because SPY does not exist in 1926. Rebalance cadences are daily, every 2 sessions, every 3 sessions, weekly, every 2 weeks, and monthly. Industry switches are charged 5 basis points. There is no per-fill dollar fee, so the percentage does not depend on account size. The market benchmark is gross Mkt-RF+RF and has no trading cost. French industry returns include dividends. The single-name results do not. Equal-weight industries and the single-name spans do not choose the rule.
 
-Survivorship caveat. The 2- to 25-year runs use today's S&P 500 constituents plus the desk's current US watchlist. Names that left the index or were delisted before the constituent file was saved are absent, so those results are biased upward. A name enters the rank once its own history covers the lookback and the liquidity filter. Prices are Yahoo split-adjusted closes (Close, not Adj Close), so dividends are not in the return. These bars are not from Alpaca.
+Desk hash `2df03f83726ac139` was not changed.
 
-Yahoo window ends 2026-12-04. Desk hash `2df03f83726ac139` was not changed.
+## Names and industries
 
-## 2 years, rules, $2,000 no-fee
+Each US name is mapped with its SEC SIC code and the Ken French 49 SIC ranges. The current picks are the liquid top 3 by the 12-1 rank on 2026-12-04. config/momo_holdings.json has an empty holdings list, so there is no broker book. Sandisk, when it appears, is SIC 3572 and falls in Computers (Hardw), not Electronic Equipment (Chips). IREN's filed SIC 6199 falls in Banking. MP Materials' SIC 1000 falls in Precious Metals. Non-US watchlist names are not in the US industry portfolios.
 
-Requested start 2024-12-04. Actual 2024-12-04 to 2026-12-04. Sessions 502. Names with a price on the first session: 504 of 512. 
+| Symbol | Where | SIC | French industry | French label |
+| --- | --- | ---: | --- | --- |
+| MRNA | current pick | 2836 | Drugs | Pharmaceutical Products |
+| SNDK | current pick | 3572 | Hardw | Computers |
+| AAOI | watchlist | 3674 | Chips | Electronic Equipment |
+| ALAB | watchlist | 3674 | Chips | Electronic Equipment |
+| AMD | watchlist | 3674 | Chips | Electronic Equipment |
+| AME | watchlist | 3823 | LabEq | Measuring and Control Equipment |
+| ANET | watchlist | 3576 | Hardw | Computers |
+| APLD | watchlist | 7374 | BusSv | Business Services |
+| AVGO | watchlist | 3674 | Chips | Electronic Equipment |
+| COHR | watchlist | 3827 | LabEq | Measuring and Control Equipment |
+| CRDO | watchlist | 3674 | Chips | Electronic Equipment |
+| CRWV | watchlist | 7372 | Softw | Computer Software |
+| IREN | watchlist | 6199 | Banks | Banking |
+| LITE | watchlist | 3669 | Chips | Electronic Equipment |
+| MP | watchlist | 1000 | Gold | Precious Metals |
+| MRVL | watchlist | 3674 | Chips | Electronic Equipment |
+| NBIS | watchlist | 7370 | Softw | Computer Software |
+| NVDA | watchlist | 3674 | Chips | Electronic Equipment |
+| TSM | watchlist | 3674 | Chips | Electronic Equipment |
+| VRT | watchlist | 3679 | Chips | Electronic Equipment |
+| MU | watchlist and current pick | 3674 | Chips | Electronic Equipment |
+| 02050 | watchlist, not a US listing | None | not in the French US file |  |
+| 6324 | watchlist, not a US listing | None | not in the French US file |  |
+| 6471 | watchlist, not a US listing | None | not in the French US file |  |
+| 6594 | watchlist, not a US listing | None | not in the French US file |  |
+| LYC | watchlist, not a US listing | None | not in the French US file |  |
+| SHA0 | watchlist, not a US listing | None | not in the French US file |  |
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| rot_n3_lb120_none | 2-session | 13,401 | 570.1% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424  396.6% | 9,932 |
-| rot_n3_lb60_none | 2-session | 12,142 | 507.1% | 146.5% | 44.8% | 1.64 | 2024 -10.9% | 490  321.9% | 8,438 |
-| rot_n3_lb60_none | 3-session | 11,690 | 484.5% | 141.9% | 47.1% | 1.63 | 2024 -8.4% | 343  374.9% | 9,499 |
-| rot_n3_lb60_none | 2-week | 10,759 | 438.0% | 132.1% | 52.6% | 1.57 | 2024 -9.4% | 133  391.3% | 9,826 |
-| rot_n3_lb120_none | weekly | 12,252 | 512.6% | 147.7% | 55.2% | 1.56 | 2024 -6.1% | 193  436.1% | 10,722 |
-| rot_n3_lb120_none | daily | 10,479 | 423.9% | 129.0% | 54.6% | 1.49 | 2024 -5.4% | 833  151.4% | 5,028 |
-| rot_n3_lb12_1_none | weekly | 10,611 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171  382.9% | 9,657 |
-| rot_n3_lb120_none | 3-session | 10,093 | 404.6% | 124.8% | 58.9% | 1.45 | 2024 -6.0% | 302  297.9% | 7,959 |
-| rot_n5_lb120_none | monthly | 8,788 | 339.4% | 109.7% | 47.5% | 1.44 | 2024 -9.5% | 96  315.4% | 8,308 |
-| rot_n3_lb60_none | monthly | 9,176 | 358.8% | 114.3% | 46.0% | 1.40 | 2024 -3.7% | 63  338.0% | 8,760 |
-| rot_n5_lb120_none | 3-session | 8,301 | 315.1% | 103.8% | 48.3% | 1.39 | 2024 -2.3% | 501  196.0% | 5,919 |
-| rot_n3_lb60_none | weekly | 8,300 | 315.0% | 103.8% | 53.8% | 1.38 | 2024 -9.7% | 230  245.7% | 6,915 |
-| rot_n3_lb120_spy | 2-session | 8,376 | 318.8% | 104.7% | 54.8% | 1.37 | 2024 -5.9% | 379  216.3% | 6,326 |
-| rot_n3_lb120_none | monthly | 9,379 | 369.0% | 116.7% | 52.1% | 1.37 | 2024 -6.1% | 58  354.2% | 9,083 |
-| rot_n5_lb120_none | weekly | 7,735 | 286.7% | 96.7% | 49.0% | 1.33 | 2024 -4.2% | 325  208.5% | 6,169 |
-| rot_n3_lb60_none | daily | 7,621 | 281.0% | 95.3% | 49.1% | 1.32 | 2024 -10.0% | 917  65.3% | 3,305 |
-| rot_n3_lb120_spy | daily | 7,498 | 274.9% | 93.7% | 54.9% | 1.30 | 2024 -5.4% | 740  98.6% | 3,971 |
-| rot_n5_lb120_none | 2-session | 7,355 | 267.8% | 91.9% | 47.5% | 1.29 | 2024 -2.2% | 737  112.4% | 4,248 |
-| rot_n3_lb12_1_none | daily | 8,111 | 305.5% | 101.5% | 55.4% | 1.29 | 2024 -15.6% | 799  145.7% | 4,913 |
-| rot_n3_lb120_none | 2-week | 7,994 | 299.7% | 100.0% | 56.1% | 1.28 | 2024 -6.2% | 112  271.2% | 7,424 |
-| rot_n3_lb12_1_none | monthly | 7,726 | 286.3% | 96.6% | 52.4% | 1.27 | 2024 -15.7% | 49  275.6% | 7,512 |
-| rot_n3_lb120_spy | weekly | 6,871 | 243.6% | 85.4% | 49.8% | 1.22 | 2024 -6.1% | 177  203.4% | 6,068 |
-| rot_n5_lb120_none | daily | 6,558 | 227.9% | 81.2% | 47.0% | 1.22 | 2024 -4.6% | 1403  -37.1% | 1,258 |
-| rot_n5_lb120_none | 2-week | 6,618 | 230.9% | 82.0% | 50.6% | 1.21 | 2024 -7.1% | 186  191.2% | 5,824 |
-| rot_n3_lb12_1_none | 2-session | 6,219 | 211.0% | 76.4% | 53.0% | 1.12 | 2024 -15.6% | 419  141.6% | 4,832 |
-| rot_n3_lb12_1_none | 2-week | 6,134 | 206.7% | 75.2% | 57.1% | 1.12 | 2024 -15.5% | 82  189.5% | 5,789 |
-| rot_n3_lb12_1_none | 3-session | 6,166 | 208.3% | 75.6% | 50.0% | 1.11 | 2024 -15.6% | 280  158.5% | 5,170 |
-| rot_n3_lb120_spy | 2-week | 5,460 | 173.0% | 65.3% | 50.6% | 1.05 | 2024 -6.2% | 104  155.5% | 5,109 |
-| rot_n3_lb120_spy | 3-session | 5,297 | 164.8% | 62.8% | 61.1% | 1.04 | 2024 -6.0% | 275  106.6% | 4,132 |
-| rot_n3_lb120_spy | monthly | 4,707 | 135.4% | 53.5% | 52.1% | 0.95 | 2024 -6.1% | 55  126.4% | 4,528 |
+Weekly 12-1 value-weight industry book at the last rebalance (2026-09-28): Hardw, Mach, Mines.
 
-Benchmarks on the same dates.
+## 2 years, industries, value-weight
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| SPY | buy and hold | 2,395 | 19.8% | 9.4% | 19.0% | 0.60 | 2024 -3.6% | 2  19.7% | 2,393 |
-| GSPC | price index | 2,398 | 19.9% | 9.5% | 18.9% | 0.62 | 2024 -3.4% | 0  n/a | n/a |
+2024-09-30 to 2026-09-30. Sessions 502.
 
-### 2 years, every capital, current rule and span leader
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb60_spy | 2-week | 54.2% | 24.2% | 22.4% |
+| ind_n3_lb12_1_none | monthly | 43.1% | 19.6% | 21.3% |
+| ind_n3_lb120_none | 2-week | 41.9% | 19.1% | 27.3% |
+| ind_n3_lb60_spy | 3-session | 41.8% | 19.1% | 20.3% |
+| ind_n3_lb60_none | 2-week | 40.9% | 18.7% | 22.7% |
+| ind_n3_lb120_spy | 2-week | 38.6% | 17.7% | 32.1% |
+| ind_n3_lb120_spy | 2-session | 37.5% | 17.3% | 32.3% |
+| ind_n3_lb120_none | weekly | 37.5% | 17.3% | 27.7% |
+| ind_n3_lb12_1_none | weekly | 24.8% | 11.7% | 26.4% |
+| market Mkt-RF+RF | buy and hold | 37.4% | 17.2% | 19.6% |
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| weekly rot_n3_lb12_1_none | 500 | no_fee | 2,653 | 430.7% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 500 | 1x | 1,782 | 256.5% | 88.9% | 48.7% | 1.21 | 2024 -17.3% | 164 |
-| weekly rot_n3_lb12_1_none | 1000 | no_fee | 5,306 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 1000 | 1x | 4,383 | 338.3% | 109.5% | 47.6% | 1.34 | 2024 -16.6% | 167 |
-| weekly rot_n3_lb12_1_none | 2000 | no_fee | 10,611 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 2000 | 1x | 9,657 | 382.9% | 119.9% | 47.2% | 1.40 | 2024 -16.2% | 168 |
-| weekly rot_n3_lb12_1_none | 5000 | no_fee | 26,529 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 5000 | 1x | 25,566 | 411.3% | 126.2% | 47.0% | 1.44 | 2024 -15.8% | 171 |
-| weekly rot_n3_lb12_1_none | 10000 | no_fee | 53,057 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 10000 | 1x | 52,084 | 420.8% | 128.3% | 46.9% | 1.45 | 2024 -15.6% | 171 |
-| weekly rot_n3_lb12_1_none | 25000 | no_fee | 132,643 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 25000 | 1x | 131,670 | 426.7% | 129.6% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 50000 | no_fee | 265,287 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 50000 | 1x | 264,314 | 428.6% | 130.1% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 100000 | no_fee | 530,573 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| weekly rot_n3_lb12_1_none | 100000 | 1x | 529,600 | 429.6% | 130.3% | 46.8% | 1.46 | 2024 -15.5% | 171 |
-| 2-session rot_n3_lb120_none | 500 | no_fee | 3,349 | 569.9% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 423 |
-| 2-session rot_n3_lb120_none | 500 | 1x | 594 | 18.7% | 9.0% | 65.0% | 0.50 | 2025 -34.1% | 382 |
-| 2-session rot_n3_lb120_none | 1000 | no_fee | 6,700 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 1000 | 1x | 3,466 | 246.6% | 86.2% | 60.1% | 1.20 | 2024 -8.7% | 411 |
-| 2-session rot_n3_lb120_none | 2000 | no_fee | 13,401 | 570.1% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 2000 | 1x | 9,932 | 396.6% | 123.0% | 57.0% | 1.44 | 2024 -7.3% | 422 |
-| 2-session rot_n3_lb120_none | 5000 | no_fee | 33,500 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 5000 | 1x | 29,864 | 497.3% | 144.5% | 55.0% | 1.56 | 2024 -6.5% | 424 |
-| 2-session rot_n3_lb120_none | 10000 | no_fee | 67,001 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 10000 | 1x | 63,355 | 533.5% | 151.9% | 54.2% | 1.60 | 2024 -6.2% | 424 |
-| 2-session rot_n3_lb120_none | 25000 | no_fee | 167,504 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 25000 | 1x | 163,827 | 555.3% | 156.2% | 53.8% | 1.63 | 2024 -6.0% | 424 |
-| 2-session rot_n3_lb120_none | 50000 | no_fee | 335,007 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 50000 | 1x | 331,330 | 562.7% | 157.6% | 53.6% | 1.63 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 100000 | no_fee | 670,014 | 570.0% | 159.0% | 53.5% | 1.64 | 2024 -5.9% | 424 |
-| 2-session rot_n3_lb120_none | 100000 | 1x | 666,337 | 566.3% | 158.3% | 53.5% | 1.64 | 2024 -5.9% | 424 |
+### 2 years, equal-weight, same two books
 
-### 2-year intraday
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 68.6% | 29.9% | 18.7% |
+| ind_n3_lb60_spy | 2-week | 32.7% | 15.2% | 29.4% |
 
-Yahoo 1h bars from 2024-12-04T09:30 through 2026-12-04T15:30 (3484 SPY hours, 502 daily sessions), clipped to this span. The signal is the daily rank using closes before that session. Every 4 hours rebalances at 09:30 and 13:30 New York and is still marked through the later hours. Sharpe for hourly and 4-hour uses the last mark of each calendar day, annualised with 252. no_fee keeps 5 bps on single names and 2 bps on ETFs and charges $0 per fill.
+## 5 years, industries, value-weight
 
-No hourly file for: GEV, RDDT, SOLV, NBIS, ALAB. Yahoo 1h download returned no bars. The error was: 1h data not available for the requested start and end. The requested range must be within the last 730 days.
+2021-09-30 to 2026-09-30. Sessions 1255.
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| rot_n3_lb12_1_none | hourly | 9,204 | 360.2% | 114.6% | 55.1% | 1.36 | 2024 -15.3% | 5026  -99.9% | 2 |
-| rot_n3_lb12_1_none | 4-hour | 9,133 | 356.6% | 113.8% | 55.0% | 1.36 | 2024 -15.2% | 1460  55.7% | 3,114 |
-| rot_n3_lb12_1_none | daily | 8,111 | 305.5% | 101.5% | 55.4% | 1.29 | 2024 -15.6% | 799  145.7% | 4,913 |
-| rot_n3_lb12_1_none | weekly | 10,611 | 430.6% | 130.5% | 46.8% | 1.46 | 2024 -15.5% | 171  382.9% | 9,657 |
-| rot_n3_lb120_none | hourly | 16,710 | 735.5% | 189.3% | 52.7% | 1.75 | 2024 -5.1% | 4721  -99.9% | 2 |
-| rot_n3_lb120_none | 4-hour | 16,814 | 740.7% | 190.2% | 52.6% | 1.75 | 2024 -4.8% | 1386  173.3% | 5,467 |
-| rot_n3_lb120_none | daily | 10,479 | 423.9% | 129.0% | 54.6% | 1.49 | 2024 -5.4% | 833  151.4% | 5,028 |
-| rot_n3_lb120_none | weekly | 12,252 | 512.6% | 147.7% | 55.2% | 1.56 | 2024 -6.1% | 193  436.1% | 10,722 |
-| rot_n3_lb60_none | hourly | 6,383 | 219.2% | 78.7% | 50.5% | 1.18 | 2024 -23.7% | 4710  -99.9% | 2 |
-| rot_n3_lb60_none | 4-hour | 6,415 | 220.8% | 79.2% | 50.5% | 1.18 | 2024 -23.5% | 1442  -66.3% | 673 |
-| rot_n3_lb60_none | daily | 7,621 | 281.0% | 95.3% | 49.1% | 1.32 | 2024 -10.0% | 917  65.3% | 3,305 |
-| rot_n3_lb60_none | weekly | 8,300 | 315.0% | 103.8% | 53.8% | 1.38 | 2024 -9.7% | 230  245.7% | 6,915 |
-| rot_n3_lb120_spy | hourly | 11,940 | 497.0% | 144.5% | 52.2% | 1.59 | 2024 -5.1% | 4097  -99.9% | 1 |
-| rot_n3_lb120_spy | 4-hour | 12,005 | 500.2% | 145.1% | 52.0% | 1.59 | 2024 -4.8% | 1195  150.4% | 5,008 |
-| rot_n3_lb120_spy | daily | 7,498 | 274.9% | 93.7% | 54.9% | 1.30 | 2024 -5.4% | 740  98.6% | 3,971 |
-| rot_n3_lb120_spy | weekly | 6,871 | 243.6% | 85.4% | 49.8% | 1.22 | 2024 -6.1% | 177  203.4% | 6,068 |
-| rot_n5_lb120_none | hourly | 8,877 | 343.8% | 110.8% | 46.8% | 1.41 | 2024 -6.0% | 7677  -99.9% | 2 |
-| rot_n5_lb120_none | 4-hour | 8,868 | 343.4% | 110.7% | 46.9% | 1.41 | 2024 -5.8% | 2271  -98.0% | 40 |
-| rot_n5_lb120_none | daily | 6,558 | 227.9% | 81.2% | 47.0% | 1.22 | 2024 -4.6% | 1403  -37.1% | 1,258 |
-| rot_n5_lb120_none | weekly | 7,735 | 286.7% | 96.7% | 49.0% | 1.33 | 2024 -4.2% | 325  208.5% | 6,169 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 153.4% | 20.4% | 27.0% |
+| ind_n3_lb12_1_none | monthly | 139.6% | 19.1% | 26.4% |
+| ind_n3_lb12_1_none | 2-week | 129.0% | 18.0% | 31.1% |
+| ind_n3_lb12_1_none | 3-session | 128.0% | 17.9% | 30.0% |
+| ind_n3_lb12_1_none | 2-session | 103.6% | 15.3% | 28.8% |
+| ind_n3_lb12_1_none | daily | 101.1% | 15.0% | 28.1% |
+| ind_n3_lb60_spy | 2-week | 67.3% | 10.8% | 32.4% |
+| ind_n3_lb60_none | monthly | 66.0% | 10.7% | 30.0% |
+| market Mkt-RF+RF | buy and hold | 80.1% | 12.5% | 25.6% |
 
-## 5 years, rules, $2,000 no-fee
+### 5 years, equal-weight, same two books
 
-Requested start 2021-12-04. Actual 2021-12-06 to 2026-12-04. Sessions 1255. Names with a price on the first session: 494 of 512. 
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 206.3% | 25.1% | 21.3% |
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| rot_n5_lb120_none | monthly | 51,071 | 2453.6% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239  2225.7% | 46,513 |
-| rot_n3_lb12_1_none | weekly | 62,363 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448  2420.8% | 50,415 |
-| rot_n5_lb120_none | 3-session | 38,059 | 1802.9% | 80.4% | 48.3% | 1.35 | 2021 3.0% | 1263  840.4% | 18,809 |
-| rot_n3_lb12_1_none | monthly | 50,037 | 2401.8% | 90.5% | 52.4% | 1.32 | 2021 8.1% | 122  2283.3% | 47,667 |
-| rot_n5_lb120_none | 2-session | 32,387 | 1519.4% | 74.6% | 47.4% | 1.29 | 2021 1.2% | 1869  348.1% | 8,961 |
-| rot_n3_lb120_none | 3-session | 42,348 | 2017.4% | 84.3% | 58.9% | 1.29 | 2021 1.6% | 769  1272.0% | 27,440 |
-| rot_n3_lb120_none | 2-session | 41,910 | 1995.5% | 83.9% | 60.1% | 1.28 | 2021 1.2% | 1129  965.7% | 21,313 |
-| rot_n3_lb12_1_none | daily | 45,157 | 2157.8% | 86.7% | 55.4% | 1.28 | 2021 7.0% | 1993  340.1% | 8,801 |
-| rot_n3_lb12_1_none | 2-session | 43,837 | 2091.8% | 85.6% | 51.1% | 1.28 | 2022 6.6% | 1017  1133.1% | 24,663 |
-| rot_n3_lb120_none | daily | 39,363 | 1868.1% | 81.6% | 54.6% | 1.27 | 2021 2.0% | 2117  83.5% | 3,670 |
-| rot_n5_lb120_none | weekly | 31,015 | 1450.7% | 73.1% | 49.0% | 1.26 | 2021 1.4% | 841  905.1% | 20,102 |
-| rot_n5_lb120_none | daily | 27,037 | 1251.9% | 68.4% | 47.0% | 1.23 | 2021 0.9% | 3547  -99.8% | 3 |
-| rot_n3_lb120_none | monthly | 31,789 | 1489.5% | 74.0% | 52.1% | 1.18 | 2021 2.1% | 147  1379.2% | 29,584 |
-| rot_n5_lb120_none | 2-week | 24,473 | 1123.6% | 65.1% | 50.6% | 1.18 | 2021 0.2% | 466  857.2% | 19,143 |
-| rot_n3_lb12_1_none | 2-week | 31,319 | 1465.9% | 73.5% | 57.1% | 1.18 | 2022 4.5% | 227  1287.4% | 27,747 |
-| rot_n3_lb60_none | 2-week | 28,958 | 1347.9% | 70.8% | 52.6% | 1.17 | 2022 -44.6% | 316  1035.4% | 22,708 |
-| rot_n3_lb120_none | weekly | 29,487 | 1374.4% | 71.4% | 58.3% | 1.16 | 2021 2.1% | 510  981.0% | 21,619 |
-| rot_n3_lb60_none | monthly | 28,941 | 1347.1% | 70.8% | 49.2% | 1.15 | 2022 -13.4% | 160  1213.9% | 26,277 |
-| rot_n3_lb12_1_none | 3-session | 28,152 | 1307.6% | 69.8% | 50.0% | 1.14 | 2022 3.4% | 716  850.0% | 19,000 |
-| rot_n3_lb60_none | 3-session | 24,668 | 1133.4% | 65.4% | 47.1% | 1.13 | 2022 -39.9% | 860  413.0% | 10,260 |
-| rot_n3_lb60_none | 2-session | 23,133 | 1056.7% | 63.3% | 53.0% | 1.11 | 2022 -23.6% | 1232  273.6% | 7,473 |
-| rot_n3_lb60_none | daily | 18,494 | 824.7% | 56.1% | 49.1% | 1.04 | 2022 -28.2% | 2298  -99.9% | 1 |
-| rot_n3_lb120_spy | daily | 17,320 | 766.0% | 54.1% | 54.9% | 1.04 | 2022 -23.9% | 1647  -17.2% | 1,655 |
-| rot_n3_lb120_none | 2-week | 18,713 | 835.6% | 56.5% | 56.1% | 1.02 | 2021 1.6% | 282  687.1% | 15,742 |
-| rot_n3_lb60_none | weekly | 17,942 | 797.1% | 55.2% | 53.8% | 1.02 | 2022 -42.4% | 584  387.6% | 9,753 |
-| rot_n3_lb120_spy | 3-session | 14,954 | 647.7% | 49.6% | 61.1% | 0.98 | 2022 -18.4% | 618  391.2% | 9,825 |
-| rot_n3_lb120_spy | 2-session | 14,649 | 632.4% | 49.0% | 57.0% | 0.97 | 2022 -22.7% | 884  258.9% | 7,178 |
-| rot_n3_lb120_spy | monthly | 11,136 | 456.8% | 41.0% | 52.1% | 0.87 | 2022 -25.5% | 126  416.3% | 10,327 |
-| rot_n3_lb120_spy | weekly | 9,000 | 350.0% | 35.1% | 53.2% | 0.80 | 2022 -32.2% | 407  204.1% | 6,083 |
-| rot_n3_lb120_spy | 2-week | 7,266 | 263.3% | 29.5% | 50.6% | 0.73 | 2022 -33.4% | 230  197.5% | 5,950 |
+## 10 years, industries, value-weight
 
-Benchmarks on the same dates.
+2016-09-30 to 2026-09-30. Sessions 2513.
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| SPY | buy and hold | 3,173 | 58.6% | 9.7% | 25.4% | 0.62 | 2022 -19.5% | 2  58.5% | 3,170 |
-| GSPC | price index | 3,178 | 58.9% | 9.7% | 25.4% | 0.62 | 2022 -19.4% | 0  n/a | n/a |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 582.7% | 21.2% | 33.9% |
+| ind_n3_lb12_1_none | monthly | 476.5% | 19.1% | 30.1% |
+| ind_n3_lb120_none | 2-week | 468.0% | 19.0% | 37.5% |
+| ind_n3_lb12_1_none | 3-session | 443.8% | 18.5% | 36.0% |
+| ind_n3_lb12_1_none | 2-session | 414.7% | 17.8% | 37.8% |
+| ind_n3_lb12_1_none | 2-week | 398.7% | 17.4% | 38.7% |
+| ind_n3_lb12_1_none | daily | 393.4% | 17.3% | 37.1% |
+| ind_n3_lb120_spy | 3-session | 369.6% | 16.7% | 37.1% |
+| market Mkt-RF+RF | buy and hold | 314.6% | 15.3% | 34.2% |
 
-### 5 years, every capital, current rule and span leader
+### 10 years, equal-weight, same two books
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| weekly rot_n3_lb12_1_none | 500 | no_fee | 15,592 | 3018.4% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 500 | 1x | 4,893 | 878.6% | 57.9% | 47.5% | 1.02 | 2022 -17.5% | 429 |
-| weekly rot_n3_lb12_1_none | 1000 | no_fee | 31,178 | 3017.8% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 1000 | 1x | 19,408 | 1840.8% | 81.1% | 47.0% | 1.23 | 2022 -4.4% | 446 |
-| weekly rot_n3_lb12_1_none | 2000 | no_fee | 62,363 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 2000 | 1x | 50,415 | 2420.8% | 90.8% | 46.9% | 1.31 | 2022 4.0% | 446 |
-| weekly rot_n3_lb12_1_none | 5000 | no_fee | 155,910 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 5000 | 1x | 143,843 | 2776.9% | 95.9% | 46.8% | 1.35 | 2021 7.5% | 446 |
-| weekly rot_n3_lb12_1_none | 10000 | no_fee | 311,818 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 10000 | 1x | 299,650 | 2896.5% | 97.6% | 46.8% | 1.36 | 2021 7.6% | 447 |
-| weekly rot_n3_lb12_1_none | 25000 | no_fee | 779,545 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 25000 | 1x | 767,346 | 2969.4% | 98.5% | 46.8% | 1.37 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 50000 | no_fee | 1,559,089 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 50000 | 1x | 1,546,873 | 2993.7% | 98.8% | 46.8% | 1.37 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 100000 | no_fee | 3,118,186 | 3018.2% | 99.1% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| weekly rot_n3_lb12_1_none | 100000 | 1x | 3,105,962 | 3006.0% | 99.0% | 46.8% | 1.38 | 2021 7.7% | 448 |
-| monthly rot_n5_lb120_none | 500 | no_fee | 12,768 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 500 | 1x | 8,297 | 1559.5% | 75.5% | 48.0% | 1.29 | 2022 -3.0% | 239 |
-| monthly rot_n5_lb120_none | 1000 | no_fee | 25,535 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 1000 | 1x | 21,008 | 2000.8% | 84.0% | 47.7% | 1.38 | 2021 4.0% | 239 |
-| monthly rot_n5_lb120_none | 2000 | no_fee | 51,071 | 2453.6% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 2000 | 1x | 46,513 | 2225.7% | 87.8% | 47.6% | 1.41 | 2021 4.3% | 239 |
-| monthly rot_n5_lb120_none | 5000 | no_fee | 127,677 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 5000 | 1x | 123,118 | 2362.4% | 89.9% | 47.5% | 1.43 | 2021 4.4% | 239 |
-| monthly rot_n5_lb120_none | 10000 | no_fee | 255,353 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 10000 | 1x | 250,746 | 2407.5% | 90.6% | 47.5% | 1.44 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 25000 | no_fee | 638,383 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 25000 | 1x | 633,776 | 2435.1% | 91.0% | 47.5% | 1.44 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 50000 | no_fee | 1,276,765 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 50000 | 1x | 1,272,158 | 2444.3% | 91.2% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 100000 | no_fee | 2,553,531 | 2453.5% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
-| monthly rot_n5_lb120_none | 100000 | 1x | 2,548,924 | 2448.9% | 91.3% | 47.5% | 1.45 | 2021 4.5% | 239 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 584.0% | 21.2% | 43.9% |
 
-## 10 years, rules, $2,000 no-fee
+## 25 years, industries, value-weight
 
-Requested start 2016-12-04. Actual 2016-12-05 to 2026-12-04. Sessions 2514. Names with a price on the first session: 469 of 512. 
+2001-10-01 to 2026-09-30. Sessions 6290.
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| rot_n5_lb120_none | monthly | 355,023 | 17651.1% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486  15668.7% | 315,374 |
-| rot_n3_lb12_1_none | weekly | 649,953 | 32397.6% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901  25875.4% | 519,507 |
-| rot_n3_lb12_1_none | 3-session | 460,532 | 22926.6% | 72.3% | 54.0% | 1.26 | 2021 -0.1% | 1420  15682.3% | 315,647 |
-| rot_n5_lb120_none | 2-session | 196,093 | 9704.7% | 58.2% | 49.4% | 1.22 | 2016 4.9% | 3730  676.9% | 15,537 |
-| rot_n3_lb12_1_none | monthly | 340,013 | 16900.6% | 67.2% | 52.4% | 1.21 | 2021 -2.0% | 243  15848.9% | 318,978 |
-| rot_n5_lb120_none | 3-session | 176,906 | 8745.3% | 56.6% | 47.8% | 1.20 | 2016 5.4% | 2615  2922.6% | 60,452 |
-| rot_n3_lb12_1_none | 2-week | 322,056 | 16002.8% | 66.3% | 51.1% | 1.20 | 2022 5.2% | 492  14065.0% | 283,300 |
-| rot_n3_lb12_1_none | daily | 322,442 | 16022.1% | 66.3% | 55.4% | 1.19 | 2016 4.6% | 4067  866.4% | 19,327 |
-| rot_n3_lb12_1_none | 2-session | 273,706 | 13585.3% | 63.6% | 53.0% | 1.17 | 2016 5.6% | 2121  6603.2% | 134,065 |
-| rot_n5_lb120_none | weekly | 140,278 | 6913.9% | 53.0% | 49.0% | 1.14 | 2021 -9.7% | 1713  3504.0% | 72,080 |
-| rot_n3_lb120_none | 2-session | 198,782 | 9839.1% | 58.4% | 62.6% | 1.12 | 2022 -0.1% | 2275  3041.4% | 62,828 |
-| rot_n5_lb120_none | 2-week | 130,258 | 6412.9% | 51.9% | 48.3% | 1.12 | 2021 -13.2% | 938  4565.7% | 93,315 |
-| rot_n5_lb120_none | daily | 120,110 | 5905.5% | 50.6% | 51.6% | 1.12 | 2016 3.1% | 7123  -99.7% | 5 |
-| rot_n3_lb120_none | 2-week | 207,160 | 10258.0% | 59.1% | 60.8% | 1.11 | 2021 -24.4% | 569  8788.4% | 177,768 |
-| rot_n3_lb120_none | 3-session | 137,187 | 6759.4% | 52.7% | 60.3% | 1.06 | 2021 1.2% | 1604  3517.4% | 72,348 |
-| rot_n3_lb120_none | weekly | 147,326 | 7266.3% | 53.7% | 62.5% | 1.06 | 2021 -15.5% | 1025  5199.7% | 105,993 |
-| rot_n3_lb120_none | monthly | 131,591 | 6479.6% | 52.0% | 56.3% | 1.03 | 2018 -0.3% | 297  5900.4% | 120,008 |
-| rot_n3_lb120_spy | 2-session | 96,132 | 4706.6% | 47.3% | 54.8% | 1.02 | 2022 -28.0% | 1932  1856.0% | 39,121 |
-| rot_n3_lb60_none | monthly | 122,208 | 6010.4% | 50.9% | 67.1% | 1.02 | 2022 -11.2% | 326  5322.4% | 108,449 |
-| rot_n3_lb120_none | daily | 106,562 | 5228.1% | 48.8% | 63.7% | 1.01 | 2021 -11.1% | 4335  -99.9% | 3 |
-| rot_n3_lb60_none | weekly | 84,004 | 4100.2% | 45.3% | 58.4% | 0.97 | 2022 -42.4% | 1158  2688.3% | 55,766 |
-| rot_n3_lb60_none | 2-session | 69,480 | 3374.0% | 42.6% | 58.1% | 0.95 | 2022 -37.5% | 2468  323.2% | 8,464 |
-| rot_n3_lb120_spy | 3-session | 63,053 | 3052.7% | 41.2% | 55.9% | 0.94 | 2022 -31.2% | 1357  1676.5% | 35,530 |
-| rot_n3_lb60_none | 3-session | 66,064 | 3203.2% | 41.9% | 53.2% | 0.94 | 2022 -32.8% | 1727  1252.7% | 27,054 |
-| rot_n3_lb60_none | 2-week | 70,646 | 3432.3% | 42.8% | 61.6% | 0.93 | 2022 -50.9% | 632  2602.3% | 54,045 |
-| rot_n3_lb60_none | daily | 61,104 | 2955.2% | 40.8% | 56.8% | 0.92 | 2022 -28.2% | 4575  -99.9% | 3 |
-| rot_n3_lb120_spy | daily | 51,779 | 2489.0% | 38.5% | 54.9% | 0.90 | 2022 -23.9% | 3653  -100.0% | 0 |
-| rot_n3_lb120_spy | 2-week | 52,828 | 2541.4% | 38.8% | 55.0% | 0.89 | 2022 -24.5% | 489  2144.2% | 44,883 |
-| rot_n3_lb120_spy | weekly | 38,417 | 1820.8% | 34.4% | 59.1% | 0.84 | 2022 -32.2% | 877  1274.3% | 27,487 |
-| rot_n3_lb120_spy | monthly | 29,801 | 1390.0% | 31.0% | 52.1% | 0.78 | 2022 -23.9% | 262  1239.7% | 26,794 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 4,698.5% | 16.7% | 70.6% |
+| ind_n3_lb12_1_none | 2-week | 4,685.3% | 16.7% | 66.2% |
+| ind_n3_lb12_1_none | monthly | 4,392.1% | 16.4% | 65.6% |
+| ind_n3_lb12_1_none | 2-session | 3,767.3% | 15.7% | 71.9% |
+| ind_n3_lb12_1_none | 3-session | 3,729.2% | 15.7% | 70.7% |
+| ind_n3_lb12_1_none | daily | 3,354.9% | 15.2% | 70.1% |
+| ind_n3_lb120_spy | 2-session | 3,280.4% | 15.1% | 51.8% |
+| ind_n3_lb60_spy | monthly | 3,046.6% | 14.8% | 52.7% |
+| market Mkt-RF+RF | buy and hold | 1,178.0% | 10.7% | 54.6% |
 
-Benchmarks on the same dates.
+### 25 years, equal-weight, same two books
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| SPY | buy and hold | 6,586 | 229.3% | 12.7% | 34.1% | 0.75 | 2022 -19.5% | 2  229.1% | 6,582 |
-| GSPC | price index | 6,620 | 231.0% | 12.7% | 33.9% | 0.75 | 2022 -19.4% | 0  n/a | n/a |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 5,068.3% | 17.1% | 56.7% |
 
-### 10 years, every capital, current rule and span leader
+## 50 years, industries, value-weight
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| weekly rot_n3_lb12_1_none | 500 | no_fee | 162,527 | 32405.5% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 500 | 1x | 43,109 | 8521.8% | 56.2% | 50.5% | 1.08 | 2019 0.1% | 879 |
-| weekly rot_n3_lb12_1_none | 1000 | no_fee | 324,973 | 32397.3% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 1000 | 1x | 197,747 | 19674.7% | 69.7% | 46.8% | 1.23 | 2016 3.7% | 892 |
-| weekly rot_n3_lb12_1_none | 2000 | no_fee | 649,953 | 32397.6% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 2000 | 1x | 519,507 | 25875.4% | 74.4% | 46.8% | 1.28 | 2016 4.3% | 898 |
-| weekly rot_n3_lb12_1_none | 5000 | no_fee | 1,624,924 | 32398.5% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 5000 | 1x | 1,493,204 | 29764.1% | 76.9% | 46.8% | 1.30 | 2016 4.7% | 900 |
-| weekly rot_n3_lb12_1_none | 10000 | no_fee | 3,249,865 | 32398.6% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 10000 | 1x | 3,117,816 | 31078.2% | 77.6% | 46.8% | 1.31 | 2016 4.8% | 900 |
-| weekly rot_n3_lb12_1_none | 25000 | no_fee | 8,124,666 | 32398.7% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 25000 | 1x | 7,992,570 | 31870.3% | 78.1% | 46.8% | 1.32 | 2016 4.9% | 900 |
-| weekly rot_n3_lb12_1_none | 50000 | no_fee | 16,249,332 | 32398.7% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 50000 | 1x | 16,117,108 | 32134.2% | 78.2% | 46.8% | 1.32 | 2016 4.9% | 900 |
-| weekly rot_n3_lb12_1_none | 100000 | no_fee | 32,498,664 | 32398.7% | 78.4% | 46.8% | 1.32 | 2016 5.0% | 901 |
-| weekly rot_n3_lb12_1_none | 100000 | 1x | 32,366,443 | 32266.4% | 78.3% | 46.8% | 1.32 | 2016 5.0% | 900 |
-| monthly rot_n5_lb120_none | 500 | no_fee | 88,756 | 17651.1% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 500 | 1x | 49,906 | 9881.2% | 58.5% | 47.6% | 1.22 | 2021 1.6% | 485 |
-| monthly rot_n5_lb120_none | 1000 | no_fee | 177,511 | 17651.1% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 1000 | 1x | 137,863 | 13686.3% | 63.7% | 47.5% | 1.28 | 2021 4.1% | 485 |
-| monthly rot_n5_lb120_none | 2000 | no_fee | 355,023 | 17651.1% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 2000 | 1x | 315,374 | 15668.7% | 65.9% | 47.5% | 1.31 | 2021 5.0% | 485 |
-| monthly rot_n5_lb120_none | 5000 | no_fee | 887,575 | 17651.5% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 5000 | 1x | 847,907 | 16858.1% | 67.1% | 47.5% | 1.33 | 2021 5.5% | 485 |
-| monthly rot_n5_lb120_none | 10000 | no_fee | 1,775,149 | 17651.5% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 10000 | 1x | 1,735,370 | 17253.7% | 67.5% | 47.5% | 1.33 | 2021 5.6% | 485 |
-| monthly rot_n5_lb120_none | 25000 | no_fee | 4,437,873 | 17651.5% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 25000 | 1x | 4,397,995 | 17492.0% | 67.7% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 50000 | no_fee | 8,875,746 | 17651.5% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 50000 | 1x | 8,835,868 | 17571.7% | 67.8% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 100000 | no_fee | 17,751,492 | 17651.5% | 67.9% | 47.5% | 1.34 | 2021 5.7% | 486 |
-| monthly rot_n5_lb120_none | 100000 | 1x | 17,711,614 | 17611.6% | 67.8% | 47.5% | 1.34 | 2021 5.7% | 486 |
+1976-09-30 to 2026-09-30. Sessions 12603.
 
-## 25 years, rules, $2,000 no-fee
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | 3-session | 478,079.1% | 18.5% | 68.8% |
+| ind_n3_lb12_1_none | monthly | 474,556.9% | 18.4% | 65.6% |
+| ind_n3_lb12_1_none | weekly | 390,021.5% | 18.0% | 70.6% |
+| ind_n3_lb12_1_none | 2-session | 374,811.2% | 17.9% | 69.8% |
+| ind_n3_lb12_1_none | 2-week | 310,084.9% | 17.4% | 70.2% |
+| ind_n3_lb12_1_none | daily | 222,408.2% | 16.7% | 70.1% |
+| ind_n3_lb120_none | 3-session | 158,143.1% | 15.9% | 57.1% |
+| ind_n3_lb12_1_spy | 3-session | 147,789.9% | 15.7% | 57.2% |
+| market Mkt-RF+RF | buy and hold | 29,318.5% | 12.0% | 54.6% |
 
-Requested start 2001-12-04. Actual 2001-12-04 to 2026-12-04. Sessions 6291. Names with a price on the first session: 364 of 512. 
+### 50 years, equal-weight, same two books
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| rot_n5_lb120_none | monthly | 3,901,302 | 194965.1% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236  136361.2% | 2,729,225 |
-| rot_n5_lb120_none | weekly | 2,190,573 | 109428.7% | 32.3% | 73.9% | 0.92 | 2008 -52.2% | 4320  -99.8% | 4 |
-| rot_n5_lb120_none | 2-week | 2,171,951 | 108497.5% | 32.3% | 74.1% | 0.91 | 2008 -45.3% | 2392  27030.5% | 542,610 |
-| rot_n3_lb120_spy | weekly | 2,603,797 | 130089.9% | 33.2% | 59.1% | 0.90 | 2008 -38.3% | 2015  91705.1% | 1,836,102 |
-| rot_n3_lb120_none | weekly | 4,279,142 | 213857.1% | 35.9% | 79.2% | 0.90 | 2008 -59.3% | 2629  60514.4% | 1,212,288 |
-| rot_n3_lb12_1_none | monthly | 4,292,671 | 214533.5% | 35.9% | 73.9% | 0.89 | 2008 -51.5% | 618  186500.6% | 3,732,011 |
-| rot_n3_lb12_1_none | weekly | 3,791,934 | 189496.7% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328  62064.4% | 1,243,288 |
-| rot_n3_lb12_1_none | 3-session | 3,097,394 | 154769.7% | 34.2% | 75.1% | 0.86 | 2008 -48.0% | 3627  12720.0% | 256,401 |
-| rot_n3_lb12_1_none | 2-week | 2,936,590 | 146729.5% | 33.9% | 77.8% | 0.86 | 2008 -59.7% | 1217  103547.6% | 2,072,953 |
-| rot_n3_lb12_1_none | 2-session | 2,743,585 | 137079.3% | 33.5% | 78.0% | 0.86 | 2008 -56.4% | 5302  -99.9% | 3 |
-| rot_n5_lb120_none | 3-session | 1,098,879 | 54844.0% | 28.7% | 73.5% | 0.85 | 2008 -57.3% | 6722  -99.9% | 3 |
-| rot_n3_lb120_none | monthly | 2,432,996 | 121549.8% | 32.9% | 71.7% | 0.85 | 2008 -36.9% | 756  102405.8% | 2,050,116 |
-| rot_n3_lb120_spy | 2-session | 1,479,800 | 73890.0% | 30.2% | 57.0% | 0.85 | 2008 -38.3% | 4450  18199.6% | 365,992 |
-| rot_n3_lb120_none | 3-session | 2,109,937 | 105396.8% | 32.1% | 76.2% | 0.85 | 2008 -56.8% | 4063  4667.2% | 95,344 |
-| rot_n3_lb120_spy | 3-session | 1,354,440 | 67622.0% | 29.8% | 55.9% | 0.84 | 2008 -38.3% | 3100  34722.2% | 696,444 |
-| rot_n3_lb120_spy | monthly | 1,255,663 | 62683.2% | 29.4% | 54.3% | 0.83 | 2008 -37.9% | 592  57819.1% | 1,158,382 |
-| rot_n3_lb12_1_none | daily | 1,906,378 | 95218.9% | 31.6% | 76.4% | 0.82 | 2008 -58.6% | 10274  -99.9% | 3 |
-| rot_n5_lb120_none | 2-session | 746,890 | 37244.5% | 26.7% | 74.8% | 0.81 | 2008 -61.5% | 9641  -99.9% | 3 |
-| rot_n3_lb120_none | 2-week | 1,483,737 | 74086.8% | 30.3% | 74.1% | 0.81 | 2002 -39.3% | 1459  46486.5% | 931,730 |
-| rot_n3_lb120_none | 2-session | 1,234,626 | 61631.3% | 29.3% | 79.4% | 0.79 | 2008 -62.1% | 5842  -99.8% | 4 |
-| rot_n3_lb120_spy | daily | 818,653 | 40832.6% | 27.2% | 54.9% | 0.79 | 2008 -36.8% | 8340  -99.9% | 2 |
-| rot_n3_lb60_none | 2-week | 1,007,270 | 50263.5% | 28.3% | 64.2% | 0.77 | 2002 -52.4% | 1573  25047.6% | 502,951 |
-| rot_n3_lb60_none | weekly | 960,001 | 47900.0% | 28.0% | 58.7% | 0.77 | 2008 -46.3% | 2864  6677.2% | 135,544 |
-| rot_n5_lb120_none | daily | 475,198 | 23659.9% | 24.5% | 75.2% | 0.76 | 2008 -60.0% | 18216  -99.8% | 3 |
-| rot_n3_lb120_spy | 2-week | 620,984 | 30949.2% | 25.8% | 54.5% | 0.76 | 2008 -38.3% | 1116  24660.7% | 495,213 |
-| rot_n3_lb60_none | monthly | 683,554 | 34077.7% | 26.3% | 67.1% | 0.73 | 2008 -49.2% | 816  23026.4% | 462,528 |
-| rot_n3_lb60_none | 2-session | 412,992 | 20549.6% | 23.8% | 71.0% | 0.70 | 2002 -55.0% | 6197  -99.9% | 2 |
-| rot_n3_lb120_none | daily | 407,775 | 20288.7% | 23.7% | 80.8% | 0.70 | 2008 -63.6% | 10979  -99.9% | 1 |
-| rot_n3_lb60_none | 3-session | 400,944 | 19947.2% | 23.6% | 66.0% | 0.70 | 2002 -57.0% | 4338  -99.9% | 3 |
-| rot_n3_lb60_none | daily | 99,322 | 4866.1% | 16.9% | 76.5% | 0.57 | 2008 -65.2% | 11465  -99.8% | 3 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | 3-session | 57,539,290.2% | 30.4% | 66.7% |
+| ind_n3_lb12_1_none | weekly | 81,959,846.9% | 31.3% | 70.8% |
 
-Benchmarks on the same dates.
+## 100 years, industries, value-weight
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| SPY | buy and hold | 12,625 | 531.3% | 7.6% | 56.5% | 0.48 | 2008 -38.3% | 2  530.9% | 12,618 |
-| GSPC | price index | 12,748 | 537.4% | 7.7% | 56.8% | 0.49 | 2008 -38.5% | 0  n/a | n/a |
+1926-09-30 to 2026-09-30. Sessions 26264. The file starts 1926-07-01, which is before this window, so the span is 100 years and not every session in the file.
 
-### 25 years, every capital, current rule and span leader
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 1,974,696,167.7% | 18.3% | 80.4% |
+| ind_n3_lb12_1_none | 2-week | 1,796,167,534.4% | 18.2% | 82.9% |
+| ind_n3_lb12_1_none | 3-session | 994,051,294.3% | 17.5% | 85.1% |
+| ind_n3_lb12_1_none | monthly | 809,271,356.2% | 17.2% | 78.5% |
+| ind_n3_lb12_1_none | 2-session | 592,302,347.0% | 16.9% | 80.7% |
+| ind_n3_lb12_1_none | daily | 505,073,682.3% | 16.7% | 80.2% |
+| ind_n3_lb12_1_spy | 2-week | 236,133,314.5% | 15.8% | 83.7% |
+| ind_n3_lb12_1_spy | weekly | 222,565,721.5% | 15.7% | 83.8% |
+| market Mkt-RF+RF | buy and hold | 1,688,706.5% | 10.2% | 84.1% |
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| weekly rot_n3_lb12_1_none | 500 | no_fee | 947,596 | 189419.2% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2326 |
-| weekly rot_n3_lb12_1_none | 500 | 1x | 1 | -99.7% | -20.8% | 99.7% | -0.86 | 2005 -98.9% | 294 |
-| weekly rot_n3_lb12_1_none | 1000 | no_fee | 1,896,255 | 189525.5% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2327 |
-| weekly rot_n3_lb12_1_none | 1000 | 1x | 2 | -99.8% | -21.8% | 99.9% | -0.58 | 2012 -94.5% | 908 |
-| weekly rot_n3_lb12_1_none | 2000 | no_fee | 3,791,934 | 189496.7% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 2000 | 1x | 1,243,288 | 62064.4% | 29.3% | 78.8% | 0.79 | 2008 -54.8% | 2313 |
-| weekly rot_n3_lb12_1_none | 5000 | no_fee | 9,480,241 | 189504.8% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 5000 | 1x | 6,883,586 | 137571.7% | 33.5% | 77.6% | 0.85 | 2008 -53.4% | 2324 |
-| weekly rot_n3_lb12_1_none | 10000 | no_fee | 18,960,323 | 189503.2% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 10000 | 1x | 16,351,114 | 163411.1% | 34.4% | 77.3% | 0.87 | 2008 -53.1% | 2326 |
-| weekly rot_n3_lb12_1_none | 25000 | no_fee | 47,400,751 | 189503.0% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 25000 | 1x | 44,785,707 | 179042.8% | 34.9% | 77.2% | 0.88 | 2008 -53.0% | 2326 |
-| weekly rot_n3_lb12_1_none | 50000 | no_fee | 94,801,532 | 189503.1% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 50000 | 1x | 92,183,964 | 184267.9% | 35.1% | 77.2% | 0.88 | 2008 -52.9% | 2327 |
-| weekly rot_n3_lb12_1_none | 100000 | no_fee | 189,603,065 | 189503.1% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2328 |
-| weekly rot_n3_lb12_1_none | 100000 | 1x | 186,983,999 | 186884.0% | 35.2% | 77.1% | 0.88 | 2008 -52.9% | 2327 |
-| monthly rot_n5_lb120_none | 500 | no_fee | 975,265 | 194952.9% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 500 | 1x | 6 | -98.8% | -16.1% | 99.2% | -0.49 | 2012 -88.8% | 524 |
-| monthly rot_n5_lb120_none | 1000 | no_fee | 1,950,529 | 194952.9% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 1000 | 1x | 783,704 | 78270.4% | 30.5% | 73.9% | 0.87 | 2008 -42.5% | 1230 |
-| monthly rot_n5_lb120_none | 2000 | no_fee | 3,901,302 | 194965.1% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 2000 | 1x | 2,729,225 | 136361.2% | 33.5% | 72.8% | 0.93 | 2008 -41.4% | 1232 |
-| monthly rot_n5_lb120_none | 5000 | no_fee | 9,753,099 | 194962.0% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 5000 | 1x | 8,580,125 | 171502.5% | 34.7% | 72.3% | 0.95 | 2008 -41.0% | 1234 |
-| monthly rot_n5_lb120_none | 10000 | no_fee | 19,506,199 | 194962.0% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 10000 | 1x | 18,328,538 | 183185.4% | 35.1% | 72.2% | 0.96 | 2008 -40.9% | 1235 |
-| monthly rot_n5_lb120_none | 25000 | no_fee | 48,765,496 | 194962.0% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 25000 | 1x | 47,584,419 | 190237.7% | 35.3% | 72.2% | 0.96 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 50000 | no_fee | 97,530,993 | 194962.0% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 50000 | 1x | 96,349,915 | 192599.8% | 35.3% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 100000 | no_fee | 195,061,986 | 194962.0% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
-| monthly rot_n5_lb120_none | 100000 | 1x | 193,880,909 | 193780.9% | 35.4% | 72.1% | 0.97 | 2008 -40.8% | 1236 |
+### 100 years, equal-weight, same two books
 
-## 50 years, Ken French proxy, $2,000 no-fee
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| ind_n3_lb12_1_none | weekly | 1,279,390,984,164,856.5% | 35.2% | 70.8% |
 
-Proxy. Ken French 10 portfolios formed on prior return (t-12 to t-2), NYSE breakpoints, NYSE/AMEX/NASDAQ stocks. Hi PRIOR is the top decile. The market is Mkt-RF + RF. Mom is the long-short factor. This is not rot_n3_lb12_1_none. Monthly rows are the published monthly rebalance. The daily file says the portfolios are constructed daily and that PRIOR_RET runs from -250 to -21 trading days. Compounding that file is a daily-reconstituted decile, not a monthly rebalance and not the desk's top-3 rule. The 5 bps charge is still applied once per calendar month.
+## 2 years, single names
 
-File vintage: This file was created using the 202609 CRSP database.. Series end 2026-09-30.
-Value-weight monthly requested 1976-09-30, actual 1976-09-01.
+2024-12-04 to 2026-12-04. Sessions 502. Names with a price on the first session: 504 of 512. Today's S&P 500 plus the desk US watchlist. Dividends are not in these returns.
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| french_vw_decile | monthly | 4,266,643 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601  207108.6% | 4,144,171 |
-| french_ew_decile | monthly | 7,759,836 | 387891.8% | 17.9% | 59.5% | 0.84 | 2008 -45.8% | 601  379885.3% | 7,599,707 |
-| french_mom_factor | monthly | 19,123 | 856.1% | 4.6% | 58.2% | 0.38 | 2009 -53.4% | 601  788.8% | 17,776 |
-| french_market | monthly | 610,276 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2  30398.5% | 609,970 |
-| french_vw_decile | daily file | 4,682,062 | 234003.1% | 16.8% | 56.6% | 0.78 | 2008 -39.5% | 601  227243.9% | 4,546,878 |
-| french_ew_decile | daily file | 58,614,252 | 2930612.6% | 22.8% | 58.9% | 1.11 | 2008 -40.3% | 601  2871730.4% | 57,436,607 |
-| french_mom_factor | daily file | 22,794 | 1039.7% | 5.0% | 64.8% | 0.43 | 2009 -51.3% | 601  951.8% | 21,037 |
-| french_market | daily file | 603,532 | 30076.6% | 12.1% | 54.6% | 0.75 | 2008 -36.5% | 2  30061.4% | 603,229 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| rot_n3_lb120_none | 2-session | 570.0% | 159.0% | 53.5% |
+| rot_n3_lb120_none | weekly | 512.6% | 147.7% | 55.2% |
+| rot_n3_lb60_none | 2-session | 507.1% | 146.5% | 44.8% |
+| rot_n3_lb60_none | 3-session | 484.5% | 141.9% | 47.1% |
+| rot_n3_lb60_none | 2-week | 437.9% | 132.1% | 52.6% |
+| rot_n3_lb12_1_none | weekly | 430.6% | 130.5% | 46.8% |
+| rot_n3_lb120_none | daily | 424.0% | 129.0% | 54.6% |
+| rot_n3_lb120_none | 3-session | 404.7% | 124.8% | 58.9% |
+| market Mkt-RF+RF | buy and hold | 28.4% | 14.7% | 19.6% |
 
-### 50 years, every capital, value-weight decile and market
+Market window 2024-12-04 to 2026-09-30. The stock window ends on the last Yahoo session, which can be later.
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| monthly french_vw_decile | 500 | no_fee | 1,066,661 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 500 | 1x | 944,189 | 188737.8% | 16.3% | 51.5% | 0.80 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 1000 | no_fee | 2,133,321 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 1000 | 1x | 2,010,850 | 200985.0% | 16.4% | 51.5% | 0.80 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 2000 | no_fee | 4,266,643 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 2000 | 1x | 4,144,171 | 207108.6% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 5000 | no_fee | 10,666,607 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 5000 | 1x | 10,544,135 | 210782.7% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 10000 | no_fee | 21,333,214 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 10000 | 1x | 21,210,742 | 212007.4% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 25000 | no_fee | 53,333,035 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 25000 | 1x | 53,210,563 | 212742.3% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 50000 | no_fee | 106,666,070 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 50000 | 1x | 106,543,598 | 212987.2% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 100000 | no_fee | 213,332,140 | 213232.1% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_vw_decile | 100000 | 1x | 213,209,669 | 213109.7% | 16.5% | 51.5% | 0.81 | 2008 -39.8% | 601 |
-| monthly french_market | 500 | no_fee | 152,569 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 500 | 1x | 152,263 | 30352.6% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 1000 | no_fee | 305,138 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 1000 | 1x | 304,832 | 30383.2% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 2000 | no_fee | 610,276 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 2000 | 1x | 609,970 | 30398.5% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 5000 | no_fee | 1,525,691 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 5000 | 1x | 1,525,385 | 30407.7% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 10000 | no_fee | 3,051,382 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 10000 | 1x | 3,051,076 | 30410.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 25000 | no_fee | 7,628,456 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 25000 | 1x | 7,628,150 | 30412.6% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 50000 | no_fee | 15,256,912 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 50000 | 1x | 15,256,606 | 30413.2% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 100000 | no_fee | 30,513,825 | 30413.8% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
-| monthly french_market | 100000 | 1x | 30,513,519 | 30413.5% | 12.1% | 50.3% | 0.82 | 2008 -36.7% | 2 |
+## 5 years, single names
 
-## 100 years, Ken French proxy, $2,000 no-fee
+2021-12-06 to 2026-12-04. Sessions 1255. Names with a price on the first session: 494 of 512. Today's S&P 500 plus the desk US watchlist. Dividends are not in these returns.
 
-Proxy. Ken French 10 portfolios formed on prior return (t-12 to t-2), NYSE breakpoints, NYSE/AMEX/NASDAQ stocks. Hi PRIOR is the top decile. The market is Mkt-RF + RF. Mom is the long-short factor. This is not rot_n3_lb12_1_none. Monthly rows are the published monthly rebalance. The daily file says the portfolios are constructed daily and that PRIOR_RET runs from -250 to -21 trading days. Compounding that file is a daily-reconstituted decile, not a monthly rebalance and not the desk's top-3 rule. The 5 bps charge is still applied once per calendar month.
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| rot_n3_lb12_1_none | weekly | 3,018.2% | 99.1% | 46.8% |
+| rot_n5_lb120_none | monthly | 2,453.5% | 91.3% | 47.5% |
+| rot_n3_lb12_1_none | monthly | 2,401.8% | 90.5% | 52.4% |
+| rot_n3_lb12_1_none | daily | 2,157.8% | 86.7% | 55.4% |
+| rot_n3_lb12_1_none | 2-session | 2,092.1% | 85.6% | 51.1% |
+| rot_n3_lb120_none | 3-session | 2,017.5% | 84.3% | 58.9% |
+| rot_n3_lb120_none | 2-session | 1,995.5% | 83.9% | 60.1% |
+| rot_n3_lb120_none | daily | 1,868.3% | 81.6% | 54.6% |
+| market Mkt-RF+RF | buy and hold | 75.6% | 12.4% | 25.4% |
 
-File vintage: This file was created using the 202609 CRSP database.. Series end 2026-09-30.
-Value-weight monthly requested 1926-09-30, actual 1927-01-01 (shorter than asked; the file does not go back that far).
+Market window 2021-12-06 to 2026-09-30. The stock window ends on the last Yahoo session, which can be later.
 
-| Variant | Cadence | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades | 1x return | 1x end $ |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| french_vw_decile | monthly | 6,459,439,403 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197  305068109.9% | 6,101,364,199 |
-| french_ew_decile | monthly | 41,367,853,037 | 2068392551.8% | 18.4% | 73.9% | 0.80 | 1937 -49.8% | 1197  1974565926.2% | 39,491,320,524 |
-| french_mom_factor | monthly | 215,913 | 10695.6% | 4.8% | 80.2% | 0.38 | 1932 -64.9% | 1197  8806.3% | 178,127 |
-| french_market | monthly | 36,873,216 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2  1842638.7% | 36,854,775 |
-| french_vw_decile | daily file | 2,591,298,783 | 129564839.1% | 15.1% | 84.6% | 0.70 | 2008 -39.5% | 1199  119289213.6% | 2,385,786,271 |
-| french_ew_decile | daily file | 4,211,913,146,341 | 210595657217.0% | 24.0% | 65.4% | 1.07 | 1937 -41.8% | 1199  205773333952.8% | 4,115,466,681,057 |
-| french_mom_factor | daily file | 203,116 | 10055.8% | 4.7% | 75.5% | 0.42 | 2009 -51.3% | 1199  8404.1% | 170,082 |
-| french_market | daily file | 33,861,515 | 1692975.8% | 10.2% | 84.1% | 0.63 | 1931 -44.3% | 2  1692129.0% | 33,844,580 |
+## 10 years, single names
 
-### 100 years, every capital, value-weight decile and market
+2016-12-05 to 2026-12-04. Sessions 2514. Names with a price on the first session: 469 of 512. Today's S&P 500 plus the desk US watchlist. Dividends are not in these returns.
 
-| Book | Capital | Cost | End $ | Return | CAGR | Max DD | Sharpe | Worst year | Trades |
-| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| monthly french_vw_decile | 500 | no_fee | 1,614,859,851 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 500 | 1x | 1,256,784,646 | 251356829.2% | 15.9% | 77.6% | 0.77 | 1937 -46.1% | 1197 |
-| monthly french_vw_decile | 1000 | no_fee | 3,229,719,702 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 1000 | 1x | 2,871,644,497 | 287164349.7% | 16.1% | 76.9% | 0.78 | 1937 -45.9% | 1197 |
-| monthly french_vw_decile | 2000 | no_fee | 6,459,439,403 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 2000 | 1x | 6,101,364,199 | 305068109.9% | 16.1% | 76.6% | 0.78 | 1937 -45.8% | 1197 |
-| monthly french_vw_decile | 5000 | no_fee | 16,148,598,508 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 5000 | 1x | 15,790,523,303 | 315810366.1% | 16.2% | 76.4% | 0.78 | 1937 -45.8% | 1197 |
-| monthly french_vw_decile | 10000 | no_fee | 32,297,197,016 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 10000 | 1x | 31,939,121,811 | 319391118.1% | 16.2% | 76.4% | 0.78 | 1937 -45.8% | 1197 |
-| monthly french_vw_decile | 25000 | no_fee | 80,742,992,540 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 25000 | 1x | 80,384,917,335 | 321539569.3% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 50000 | no_fee | 161,485,985,079 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 50000 | 1x | 161,127,909,875 | 322255719.7% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 100000 | no_fee | 322,971,970,158 | 322971870.2% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_vw_decile | 100000 | 1x | 322,613,894,954 | 322613795.0% | 16.2% | 76.3% | 0.78 | 1937 -45.7% | 1197 |
-| monthly french_market | 500 | no_fee | 9,218,304 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 500 | 1x | 9,199,863 | 1839872.5% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 1000 | no_fee | 18,436,608 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 1000 | 1x | 18,418,167 | 1841716.7% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 2000 | no_fee | 36,873,216 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 2000 | 1x | 36,854,775 | 1842638.7% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 5000 | no_fee | 92,183,040 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 5000 | 1x | 92,164,599 | 1843192.0% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 10000 | no_fee | 184,366,080 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 10000 | 1x | 184,347,639 | 1843376.4% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 25000 | no_fee | 460,915,201 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 25000 | 1x | 460,896,760 | 1843487.0% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 50000 | no_fee | 921,830,402 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 50000 | 1x | 921,811,961 | 1843523.9% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 100000 | no_fee | 1,843,660,804 | 1843560.8% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
-| monthly french_market | 100000 | 1x | 1,843,642,363 | 1843542.4% | 10.3% | 83.7% | 0.63 | 1931 -43.8% | 2 |
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| rot_n3_lb12_1_none | weekly | 32,398.7% | 78.4% | 46.8% |
+| rot_n3_lb12_1_none | 3-session | 22,926.2% | 72.3% | 54.0% |
+| rot_n5_lb120_none | monthly | 17,651.5% | 67.9% | 47.5% |
+| rot_n3_lb12_1_none | monthly | 16,899.7% | 67.2% | 52.4% |
+| rot_n3_lb12_1_none | daily | 16,022.2% | 66.3% | 55.4% |
+| rot_n3_lb12_1_none | 2-week | 16,002.9% | 66.3% | 51.1% |
+| rot_n3_lb12_1_none | 2-session | 13,585.4% | 63.6% | 53.0% |
+| rot_n3_lb120_none | 2-week | 10,257.3% | 59.1% | 60.8% |
+| market Mkt-RF+RF | buy and hold | 301.5% | 15.2% | 34.2% |
 
-## 200 years, cited, not computed
+Market window 2016-12-05 to 2026-09-30. The stock window ends on the last Yahoo session, which can be later.
 
-Christopher C. Geczy and Mikhail Samonov, "Two Centuries of Price-Return Momentum," Financial Analysts Journal 72(5) (2016): 32-56. https://doi.org/10.2469/faj.v72.n5.1
+## 25 years, single names
 
-The figures below were read from the working-paper PDF at working_paper_url. The journal PDF is paywalled and was not read, so these numbers are not taken from the Financial Analysts Journal typeset article.
+2001-12-04 to 2026-12-04. Sessions 6291. Names with a price on the first session: 364 of 512. Today's S&P 500 plus the desk US watchlist. Dividends are not in these returns.
 
-Working paper PDF: https://www.cmgwealth.com/wp-content/uploads/2013/07/212-Yrs-of-Price-Momentum-Geczy.pdf
+| Variant | Cadence | Total return | CAGR | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| rot_n3_lb12_1_none | monthly | 214,553.9% | 35.9% | 73.9% |
+| rot_n3_lb120_none | weekly | 213,852.5% | 35.9% | 79.2% |
+| rot_n5_lb120_none | monthly | 194,962.0% | 35.4% | 72.1% |
+| rot_n3_lb12_1_none | weekly | 189,503.1% | 35.2% | 77.1% |
+| rot_n3_lb12_1_none | 3-session | 154,798.5% | 34.2% | 75.1% |
+| rot_n3_lb12_1_none | 2-week | 146,750.5% | 33.9% | 77.8% |
+| rot_n3_lb12_1_none | 2-session | 137,089.9% | 33.5% | 78.0% |
+| rot_n3_lb120_spy | weekly | 130,086.3% | 33.2% | 59.1% |
+| market Mkt-RF+RF | buy and hold | 1,064.5% | 10.4% | 54.6% |
 
-Equal-weight top third minus bottom third, sorted on the price change from month t-12 to t-2, rebalanced monthly. Excess return is that spread minus the equal-weight market of the same stocks. This is not the desk's long-only top-3 rule.
-
-| Period | Measure | Figure | t-stat | Where |
-| --- | --- | --- | --- | --- |
-| 1801-1926 | winner-minus-loser average monthly excess | 0.28% per month | 2.7 | working-paper body, citing Table II |
-| 1927-2012 | winner-minus-loser average monthly excess | 0.58% per month | 3.6 | working-paper body, citing Table II |
-| 1801-2012 | winner-minus-loser average monthly excess | 0.40% per month | not used | working-paper body, citing Table II |
-| 1801-1926 | winner portfolio average monthly excess | 0.18% per month | 3.5 | working-paper body, citing Table II |
-| 1801-2012 | winner portfolio average monthly excess | 0.25% per month | 5.7 | working-paper body, citing Table II |
-
-The same body text says the pre-CRSP 10-year annualized winner-minus-loser return was negative in 1890 (-0.6%), 1900 (-2.1%), and 1920 (-1.2%), and that January 2002 to December 2012 was -2.1% annualized.
-
-- No full-sample CAGR, Sharpe, or single maximum drawdown for 1801-2012 was stated in the text that was read. Those statistics are not invented here.
-- The working-paper abstract says the 1801-2012 winner-minus-loser average is 0.4% per month with t-stat 5.7. The body, citing Table II, says 0.40% per month with t-stat 4.5. The average matches. The t-stat does not, so no t-stat is reported for that full-sample spread.
-- A table caption in the extracted text says 1801-2009 while the body says the returns run through December 2012.
+Market window 2001-12-04 to 2026-09-30. The stock window ends on the last Yahoo session, which can be later.
 
 Research, not advice. No order is sent. The configured rule was not changed.
