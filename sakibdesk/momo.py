@@ -501,6 +501,32 @@ def cache_panel(root, today):
     return panel, missing, names
 
 
+def refresh_daily_cache(root, end, start=None):
+    """Refresh split-adjusted daily bars through ``end``. Read-only. No order writer.
+
+    The weekly note ranks from ``data/backtest_cache``. This is the same
+    market-data fetch the monthly review uses. Credentials come from the
+    secrets store. They are not printed.
+    """
+    from datetime import timedelta
+
+    from sakibdesk.backtest.rotating import (
+        WARMUP_DAYS,
+        fetch_split_daily,
+        load_universe,
+        research_universe,
+    )
+
+    cfg = Config(root)
+    doc = load_universe(root)
+    symbols, _extras = research_universe(cfg, doc)
+    if start is None:
+        start_day = date.fromisoformat(end) - timedelta(days=WARMUP_DAYS + 365 * 6)
+        start = start_day.isoformat()
+    cache_dir = os.path.join(root, "data", "backtest_cache")
+    return fetch_split_daily(root, symbols, start, end, cache_dir)
+
+
 def write_series(root, marks, comparison):
     """Write a readable copy of the sleeve series. The journal remains the source."""
     directory = os.path.join(root, "reports", "momo")

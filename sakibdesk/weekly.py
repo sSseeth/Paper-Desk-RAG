@@ -116,6 +116,63 @@ def next_weekly_rebalance_open(now, calendar=None):
     return first_in(min(day.isocalendar()[:2] for day in later))
 
 
+def latest_completed_us_close(now, calendar=None):
+    """ISO date of the latest US cash session whose close is at or before ``now``.
+
+    A Saturday run uses Friday, or the prior listed session when Friday is a
+    holiday. During a session the incomplete bar for that day is left out.
+    Without a broker calendar the fallback is weekdays and a 16:00 New York
+    close.
+    """
+    now = _aware(now)
+    if calendar:
+        closed = []
+        for row in calendar:
+            session = Session(row)
+            if session.close <= now:
+                closed.append(row["date"])
+        if closed:
+            return max(closed)
+    local = now.astimezone(NY)
+    day = local.date()
+    close = datetime(day.year, day.month, day.day, 16, 0, tzinfo=NY)
+    if day.weekday() < 5 and now >= close.astimezone(timezone.utc):
+        return day.isoformat()
+    day = day - timedelta(days=1)
+    while day.weekday() >= 5:
+        day = day - timedelta(days=1)
+    return day.isoformat()
+
+
+def stale_bars_warning(as_of, expected, refresh_note):
+    """Warning text when cached bars are older than the latest completed close.
+
+    ``as_of`` is the last bar actually used. The note must not present that
+    date as a fresh ranking.
+    """
+    as_of_txt = as_of or "unknown"
+    reason = refresh_note or "the bar cache was not refreshed"
+    return (
+        f"WARNING: these picks use cached bars as of {as_of_txt}, "
+        f"not the latest completed US close {expected}. {reason}. "
+        "Stale prices are not a fresh ranking."
+    )
+
+
+def notify_bars_warning(as_of, expected, refresh_note, stale, refresh_failed):
+    """Stdout and note warning when refresh failed or the cached close is stale."""
+    as_of_txt = as_of or "unknown"
+    if stale:
+        return stale_bars_warning(as_of, expected, refresh_note)
+    if refresh_failed:
+        reason = refresh_note or "the bar cache was not refreshed"
+        return (
+            f"WARNING: bar refresh did not complete. Ranking used cached bars "
+            f"as of {as_of_txt}. {reason}."
+        )
+    return None
+
+
 def midweek_note(now, rebalance_open):
     """True when a later US session can still change the picks before the weekly open.
 
@@ -166,12 +223,15 @@ def target_rows(panel, sleeve, capital):
 
 
 def weekly_message(as_of, rows, capital, sells, buys, rebalance_ny, rebalance_syd,
-                   session_ny=None, session_syd=None, midweek=False):
+                   session_ny=None, session_syd=None, midweek=False, warning=None):
     """Plain text the notifier sends and the markdown file stores."""
     lines = [
         f"Momentum sleeve weekly note. As of {as_of}.",
-        f"Equal weight on ${capital:,.0f}. Top 3 for the next weekly rebalance open:",
     ]
+    if warning:
+        lines.append(warning)
+    lines.append(
+        f"Equal weight on ${capital:,.0f}. Top 3 for the next weekly rebalance open:")
     if not rows:
         lines.append("  (no names passed the liquidity and lookback filters)")
     for row in rows:
@@ -206,7 +266,8 @@ def write_weekly(root, as_of, message):
 
 
 def publish_weekly(root, panel, *, holdings_path, capital=2000.0, now=None, calendar=None,
-                   journal=None, deliver=None):
+                   journal=None, deliver=None, warning=None, expected_close=None,
+                   refresh_note=None, stale=False):
     """Build the note, write the file, and queue the notifier. Does not trade."""
     sleeve = SleeveConfig(root)
     as_of, rows = target_rows(panel, sleeve, float(capital))
@@ -220,15 +281,22 @@ def publish_weekly(root, panel, *, holdings_path, capital=2000.0, now=None, cale
     message = weekly_message(
         as_of or "unknown", rows, float(capital), sells, buys,
         rebalance_ny, rebalance_syd, session_ny, session_syd,
-        midweek=midweek_note(moment, rebalance))
+        midweek=midweek_note(moment, rebalance), warning=warning)
     path = write_weekly(root, as_of or "unknown", message)
     delivery = {"sent": 0, "skipped": "no journal"}
+    payload = {
+        "series": SERIES, "kind": "MOMO_WEEKLY_NOTE", "text": message,
+        "as_of": as_of, "expected_close": expected_close, "stale": bool(stale),
+        "refresh": refresh_note, "orders_sent": 0,
+    }
     if journal is not None:
         eid = journal.event("MOMO_WEEKLY_NOTE", {
             "series": SERIES, "text": message, "as_of": as_of, "orders_sent": 0,
+            "expected_close": expected_close, "stale": bool(stale),
+            "refresh": refresh_note,
         }, "MOMO3", None)
         from sakibdesk import reports as RP
-        RP.enqueue(journal, eid, {"series": SERIES, "kind": "MOMO_WEEKLY_NOTE", "text": message})
+        RP.enqueue(journal, eid, payload)
         if deliver is not None:
             delivery = deliver(journal)
         else:
@@ -237,6 +305,9 @@ def publish_weekly(root, panel, *, holdings_path, capital=2000.0, now=None, cale
         "submitted": False,
         "orders_sent": 0,
         "as_of": as_of,
+        "expected_close": expected_close,
+        "stale": bool(stale),
+        "refresh": refresh_note,
         "message": message,
         "path": path,
         "sells": sells,

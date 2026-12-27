@@ -702,9 +702,29 @@ def _notify_calendar(today):
         return None
 
 
+def _refresh_notify_bars(end, no_refresh):
+    """Refresh daily bars for the weekly note. Never constructs an order writer.
+
+    Returns a short status note. A missing secret or a failed fetch leaves the
+    cache unchanged so the note can still rank, with a stale-data warning.
+    """
+    from sakibdesk.momo import refresh_daily_cache
+    if no_refresh:
+        return "refresh skipped (--no-refresh)", False
+    if SS.missing_names(ROOT, ("ALPACA_PAPER_KEY_ID", "ALPACA_PAPER_SECRET")):
+        return "refresh could not run: paper market-data secrets are missing", True
+    try:
+        refresh_daily_cache(ROOT, end)
+        return "cache refreshed from the market-data host", False
+    except Exception as exc:
+        note = "refresh failed, using the cache: " + SS.redact(str(exc))
+        print(note)
+        return note, True
+
+
 def _momo_notify(args):
     """Dry-run weekly note. Never constructs an order writer."""
-    from datetime import datetime
+    from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
     from sakibdesk.journal import Journal
     from sakibdesk.momo import (
@@ -712,7 +732,9 @@ def _momo_notify(args):
         notify_event,
     )
     from sakibdesk.momo import SleeveConfig
-    from sakibdesk.weekly import publish_weekly
+    from sakibdesk.weekly import (
+        latest_completed_us_close, notify_bars_warning, publish_weekly,
+    )
     try:
         assert_paper_endpoint()
     except PaperEndpointError as exc:
@@ -721,15 +743,26 @@ def _momo_notify(args):
     if getattr(args, "submit", False):
         print("Notify does not submit orders.")
     ny = ZoneInfo("America/New_York")
-    today = datetime.now(ny).date().isoformat()
-    panel, missing, _names = cache_panel(ROOT, today)
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(ny).date().isoformat()
+    calendar = _notify_calendar(today)
+    expected = latest_completed_us_close(now, calendar)
+    refresh_note, refresh_failed = _refresh_notify_bars(
+        expected, bool(getattr(args, "no_refresh", False)))
+    panel, missing, _names = cache_panel(ROOT, expected)
     if panel is None:
         print("No cached SPY bars. Nothing was sent.")
+        if refresh_failed or refresh_note.startswith("refresh skipped"):
+            print(refresh_note)
+        print(f"Latest completed US close is {expected}.")
         return 2
+    as_of = panel.dates[-1] if panel.dates else None
+    stale = as_of is None or as_of < expected
+    warning = notify_bars_warning(
+        as_of, expected, refresh_note, stale, refresh_failed)
     sleeve = SleeveConfig(ROOT)
     journal = Journal(journal_path(ROOT), sleeve)
     holdings = os.path.join(ROOT, "config", "momo_holdings.json")
-    calendar = _notify_calendar(today)
 
     def _deliver(handle):
         return RP.deliver(handle, _secret_safe("GROK_WEBHOOK_URL"), _secret_safe("GROK_WEBHOOK_BEARER"))
@@ -737,7 +770,8 @@ def _momo_notify(args):
     try:
         result = publish_weekly(
             ROOT, panel, holdings_path=holdings, capital=float(getattr(args, "capital", None) or 2000),
-            journal=journal, deliver=_deliver, calendar=calendar)
+            journal=journal, deliver=_deliver, calendar=calendar, warning=warning,
+            expected_close=expected, refresh_note=refresh_note, stale=stale)
     except Exception as exc:
         eid = journal.event(
             "MOMO_EXCEPTION",
@@ -1020,6 +1054,9 @@ def main(argv=None):
                          "--notify never submits, even with this flag.")
     mo.add_argument("--notify", action="store_true",
                     help="Dry run. Send the next-open top-3 note. Does not submit an order.")
+    mo.add_argument("--no-refresh", action="store_true",
+                    help="With --notify, use the bar cache as it is. The default refreshes "
+                         "split-adjusted daily bars through the latest completed US close.")
     mo.add_argument("--capital", type=float, default=2000.0,
                     help="Dollars for the --notify equal-weight sizes. Default: 2000.")
     rv = sub.add_parser(

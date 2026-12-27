@@ -320,10 +320,11 @@ The bar cache is the same split-adjusted cache the rotating research fetch write
 .\.venv\Scripts\Activate.ps1
 py desk.py momo
 py desk.py momo --notify
+py desk.py momo --notify --no-refresh
 py desk.py momo --submit
 ```
 
-`py desk.py momo --notify` is a dry run. It does not construct an order writer, including when `--submit` is also present. It ranks the next open from the latest cached closes, sizes the top 3 in equal weight (default `$2,000`, or `--capital`), and diffs that list against `config/momo_holdings.json`. The committed file is an empty holdings list. Edit that file to record what you hold. The command writes `reports/momo/weekly_YYYY-MM-DD.md` and queues the same plain text on the outbound notifier.
+`py desk.py momo --notify` is a dry run. It does not construct an order writer, including when `--submit` is also present. When the paper market-data secrets are present it refreshes split-adjusted daily bars in `data/backtest_cache` through the latest completed US close, then ranks the next open from those closes. `--no-refresh` skips that fetch and uses the cache as it is. It sizes the top 3 in equal weight (default `$2,000`, or `--capital`), and diffs that list against `config/momo_holdings.json`. The committed file is an empty holdings list. Edit that file to record what you hold. The command writes `reports/momo/weekly_YYYY-MM-DD.md` and queues the same plain text on the outbound notifier. If the refresh fails, cannot run, or the cached bars are still older than that close, the note, the webhook payload, and stdout carry a warning with the actual as-of date of the cached bars. Stale picks are not presented as a fresh ranking.
 
 The notifier has one channel. It POSTs JSON to an HTTPS webhook. It does not send email, SMS, or a chat-app message. The URL is `GROK_WEBHOOK_URL` and the bearer token is `GROK_WEBHOOK_BEARER`. Store both with `py desk.py setup-secrets`. On Windows that writes them to Credential Manager under the service `SakibPaperDesk`. They are not command-line arguments and they are not files in the repository. If either value is missing, or the URL is not HTTPS, the send is skipped and the markdown file is still written. A failed POST stays in the sleeve journal outbox and is retried with its own backoff. That retry does not resend an order, and it is not recorded as an order failure.
 
