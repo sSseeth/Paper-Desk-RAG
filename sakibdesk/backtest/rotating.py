@@ -547,7 +547,8 @@ def _snapshot(positions, panel, index, day):
 
 
 def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
-             book, rules=None, cadence="weekly", signal_index_of=None, clocks=None):
+             book, rules=None, cadence="weekly", signal_index_of=None, clocks=None,
+             forced_exits=None, blocked=None):
     """Rebalance on `cadence`. Each slice starts flat.
 
     The default cadence is the first session of each ISO week. Sells happen
@@ -558,6 +559,10 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
     both use that index, so neither reads the rebalance bar's close.
     `clocks` is an optional set of HH:MM strings. When it is set, the book
     marks every session and rebalances only at those times.
+    `forced_exits` maps a session date to ``(symbol, price)`` pairs. A held
+    name is sold that morning even between scheduled rebalances. A price of
+    zero wipes the position. `blocked(day)` returns symbols that cannot be
+    bought that day, which keeps a name from being rebought on its exit.
     """
     rules = rules or book.rules
     cash = float(capital)
@@ -584,6 +589,10 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
         watch, _dropped, _added = rotation_diff([], symbols, rules.watchlist_size)
         state = book.regime(signal_index)
         targets = holdings_for(watch, variant.n, variant.regime, state)
+        if blocked is not None:
+            denied = blocked(day)
+            if denied:
+                targets = [symbol for symbol in targets if symbol not in denied]
         last_watch = watch
         last_targets = list(targets)
         last_rebalance = day
@@ -648,6 +657,29 @@ def simulate(panel, variant, sessions, capital, fractional, cost_mult, overlay,
             continue
         if prev is not None and _iso(day) != _iso(prev):
             week_index += 1
+        for symbol, price in (forced_exits or {}).get(day) or ():
+            if symbol not in positions:
+                continue
+            if price is None or price <= 0:
+                pos = positions.pop(symbol)
+                fee = overlay * cost_mult
+                cash -= fee
+                trades.append({
+                    "symbol": symbol, "session": pos["session"], "closed": day,
+                    "pnl": round(-pos["spent"] - fee, 4), "qty": pos["qty"],
+                    "entry": pos["entry"], "exit": 0.0, "notional": 0.0,
+                    "cost": fee, "fee": fee, "side": "delist",
+                })
+                cost_total += fee
+            else:
+                credit = _sell_qty(
+                    positions, trades, symbol, positions[symbol]["qty"], price,
+                    day, cost_mult, overlay)
+                cash += credit
+                traded += abs(trades[-1].get("notional") or 0.0)
+                cost_total += trades[-1].get("cost") or 0.0
+        if cash < 0:
+            cash = 0.0
         due = rebalance_due(cadence, day, prev, session_index, week_index)
         if clocks is not None:
             due = str(day)[11:16] in clocks
