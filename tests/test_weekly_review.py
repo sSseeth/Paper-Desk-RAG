@@ -13,12 +13,15 @@ from sakibdesk.momo import SleeveConfig
 from sakibdesk.review_report import rule_vs_selected, run_review, summary_text, write_review
 from sakibdesk.weekly import (
     format_clocks,
+    latest_completed_us_close,
     lists_versus_holdings,
     load_holdings_symbols,
     midweek_note,
     next_cash_open,
     next_weekly_rebalance_open,
+    notify_bars_warning,
     publish_weekly,
+    stale_bars_warning,
     weekly_message,
 )
 from sakibdesk import reports as RP
@@ -191,12 +194,271 @@ def test_cli_notify_never_constructs_a_writer(monkeypatch):
         "sakibdesk.alpaca.PaperWriter",
         lambda *_a, **_k: made.append("writer"))
     monkeypatch.setattr("sakibdesk.momo.cache_panel", lambda root, today: (None, [], []))
+    monkeypatch.setattr(desk, "_notify_calendar", lambda today: None)
     before = open(os.path.join(ROOT, "momo.json"), "rb").read()
-    code = desk.main(["momo", "--notify", "--submit"])
+    code = desk.main(["momo", "--notify", "--submit", "--no-refresh"])
     assert code == 2
     assert made == []
     assert open(os.path.join(ROOT, "momo.json"), "rb").read() == before
     assert Config(ROOT).config_hash == HASH
+
+
+def _freeze_utc(monkeypatch, stamp):
+    import datetime as datetime_mod
+    real = datetime_mod.datetime
+
+    class Frozen(real):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return stamp.replace(tzinfo=None)
+            return stamp.astimezone(tz)
+
+    monkeypatch.setattr(datetime_mod, "datetime", Frozen)
+
+
+def _panel_through(end):
+    start = date.fromisoformat(end) - timedelta(days=400)
+    dates = _weekdays(280, start=start)
+    dates = [day for day in dates if day <= end]
+    if dates[-1] != end:
+        dates.append(end)
+    histories = {
+        "SPY": _bars(dates, 100, 1.0002),
+        "QQQ": _bars(dates, 80, 1.0003),
+        "WIN1": _bars(dates, 20, 1.002),
+        "WIN2": _bars(dates, 20, 1.001),
+        "WIN3": _bars(dates, 20, 1.0005),
+        "LOSE": _bars(dates, 20, 1.0),
+    }
+    return build_panel(histories, ["WIN1", "WIN2", "WIN3", "LOSE"], end=end)
+
+
+def test_latest_completed_close_is_friday_on_saturday():
+    saturday = datetime(2026, 12, 26, 14, 0, tzinfo=timezone.utc)
+    assert latest_completed_us_close(saturday) == "2026-12-25"
+    calendar = _calendar(date(2026, 12, 1), date(2026, 12, 31), holidays={"2026-12-25"})
+    assert latest_completed_us_close(saturday, calendar) == "2026-12-24"
+    during_session = datetime(2026, 12, 24, 16, 0, tzinfo=timezone.utc)
+    assert latest_completed_us_close(during_session, calendar) == "2026-12-23"
+    after_close = datetime(2026, 12, 24, 21, 5, tzinfo=timezone.utc)
+    assert latest_completed_us_close(after_close, calendar) == "2026-12-24"
+
+
+def test_stale_warning_names_the_cached_as_of_date():
+    text = stale_bars_warning(
+        "2026-12-04", "2026-12-24",
+        "refresh failed, using the cache: timeout")
+    assert "2026-12-04" in text
+    assert "2026-12-24" in text
+    assert "refresh failed" in text
+    current = notify_bars_warning(
+        "2026-12-24", "2026-12-24",
+        "refresh could not run: paper market-data secrets are missing",
+        stale=False, refresh_failed=True)
+    assert "as of 2026-12-24" in current
+    assert notify_bars_warning(
+        "2026-12-24", "2026-12-24", "cache refreshed from the market-data host",
+        stale=False, refresh_failed=False) is None
+
+
+def test_publish_weekly_puts_the_stale_warning_in_the_note_and_payload(tmp_path):
+    panel = _panel()
+    open(tmp_path / "momo.json", "wb").write(open(os.path.join(ROOT, "momo.json"), "rb").read())
+    holdings = tmp_path / "hold.json"
+    holdings.write_text('{"holdings": []}', encoding="utf-8")
+    journal = Journal(str(tmp_path / "sleeve.sqlite3"), SleeveConfig(str(tmp_path)))
+    warning = stale_bars_warning(
+        panel.dates[-1], "2026-12-24",
+        "refresh could not run: paper market-data secrets are missing")
+    result = publish_weekly(
+        str(tmp_path), panel, holdings_path=str(holdings), capital=2000,
+        journal=journal, warning=warning, expected_close="2026-12-24",
+        refresh_note="refresh could not run: paper market-data secrets are missing",
+        stale=True)
+    text = open(result["path"], encoding="utf-8").read()
+    assert warning in text
+    assert result["stale"] is True
+    assert result["orders_sent"] == 0
+    payload = json.loads(journal.db.execute("SELECT payload FROM outbox").fetchone()["payload"])
+    assert payload["stale"] is True
+    assert payload["as_of"] == panel.dates[-1]
+    assert payload["expected_close"] == "2026-12-24"
+    assert warning in payload["text"]
+    assert journal.db.execute("SELECT COUNT(*) n FROM intents").fetchone()["n"] == 0
+
+
+def test_cli_notify_refreshes_bars_before_ranking(monkeypatch, capsys):
+    import desk
+    made = []
+    order = []
+    saturday = datetime(2026, 12, 26, 14, 0, tzinfo=timezone.utc)
+    panel = _panel_through("2026-12-24")
+    _freeze_utc(monkeypatch, saturday)
+    monkeypatch.setattr(
+        "sakibdesk.alpaca.PaperWriter",
+        lambda *_a, **_k: made.append("writer") or (_ for _ in ()).throw(
+            AssertionError("writer")))
+    monkeypatch.setattr(desk, "_notify_calendar", lambda today: _calendar(
+        date(2026, 12, 1), date(2026, 12, 31), holidays={"2026-12-25"}))
+    monkeypatch.setattr(desk.SS, "missing_names", lambda root, names: [])
+
+    def refresh(root, end):
+        order.append(("refresh", end))
+        return {}, []
+
+    def load_panel(root, today):
+        order.append(("cache", today))
+        return panel, [], []
+
+    published = {}
+
+    def fake_publish(root, panel_arg, **kwargs):
+        published["kwargs"] = kwargs
+        published["as_of"] = panel_arg.dates[-1]
+        return {
+            "message": "Momentum sleeve weekly note. As of 2026-12-24.\n",
+            "path": "reports/momo/weekly_2026-12-24.md",
+            "delivery": {"skipped": "test"},
+            "orders_sent": 0,
+        }
+
+    monkeypatch.setattr("sakibdesk.momo.refresh_daily_cache", refresh)
+    monkeypatch.setattr("sakibdesk.momo.cache_panel", load_panel)
+    monkeypatch.setattr("sakibdesk.weekly.publish_weekly", fake_publish)
+    before = open(os.path.join(ROOT, "momo.json"), "rb").read()
+    code = desk.main(["momo", "--notify"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert order == [("refresh", "2026-12-24"), ("cache", "2026-12-24")]
+    assert published["as_of"] == "2026-12-24"
+    assert published["kwargs"]["stale"] is False
+    assert published["kwargs"]["warning"] is None
+    assert made == []
+    assert "WARNING" not in out
+    assert open(os.path.join(ROOT, "momo.json"), "rb").read() == before
+    assert Config(ROOT).config_hash == HASH
+
+
+def test_cli_notify_no_refresh_skips_the_fetch(monkeypatch):
+    import desk
+    called = []
+    saturday = datetime(2026, 12, 26, 14, 0, tzinfo=timezone.utc)
+    panel = _panel_through("2026-12-24")
+    _freeze_utc(monkeypatch, saturday)
+    monkeypatch.setattr(desk, "_notify_calendar", lambda today: _calendar(
+        date(2026, 12, 1), date(2026, 12, 31), holidays={"2026-12-25"}))
+    monkeypatch.setattr(
+        "sakibdesk.momo.refresh_daily_cache",
+        lambda *_a, **_k: called.append("refresh"))
+    monkeypatch.setattr(
+        "sakibdesk.momo.cache_panel", lambda root, today: (panel, [], []))
+    monkeypatch.setattr(
+        "sakibdesk.weekly.publish_weekly",
+        lambda *a, **k: {
+            "message": "ok", "path": "x", "delivery": {"skipped": "test"},
+            "orders_sent": 0,
+        })
+    monkeypatch.setattr(
+        "sakibdesk.alpaca.PaperWriter",
+        lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("writer")))
+    assert desk.main(["momo", "--notify", "--no-refresh"]) == 0
+    assert called == []
+
+
+def test_cli_notify_warns_when_refresh_fails_and_cache_is_stale(monkeypatch, capsys):
+    import desk
+    saturday = datetime(2026, 12, 26, 14, 0, tzinfo=timezone.utc)
+    panel = _panel_through("2026-12-04")
+    _freeze_utc(monkeypatch, saturday)
+    monkeypatch.setattr(desk, "_notify_calendar", lambda today: _calendar(
+        date(2026, 12, 1), date(2026, 12, 31), holidays={"2026-12-25"}))
+    monkeypatch.setattr(desk.SS, "missing_names", lambda root, names: [])
+    monkeypatch.setattr(
+        "sakibdesk.momo.refresh_daily_cache",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("market data down")))
+    monkeypatch.setattr(
+        "sakibdesk.momo.cache_panel", lambda root, today: (panel, [], []))
+    published = {}
+
+    def fake_publish(root, panel_arg, **kwargs):
+        published.update(kwargs)
+        warning = kwargs.get("warning") or ""
+        return {
+            "message": warning + "\nAs of 2026-12-04.\n",
+            "path": "reports/momo/weekly_2026-12-04.md",
+            "delivery": {"skipped": "test"},
+            "orders_sent": 0,
+        }
+
+    monkeypatch.setattr("sakibdesk.weekly.publish_weekly", fake_publish)
+    monkeypatch.setattr(
+        "sakibdesk.alpaca.PaperWriter",
+        lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("writer")))
+    code = desk.main(["momo", "--notify"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert published["stale"] is True
+    assert "2026-12-04" in published["warning"]
+    assert "2026-12-24" in published["warning"]
+    assert "refresh failed" in published["warning"]
+    assert "2026-12-04" in out
+    assert "WARNING" in out
+
+
+def test_refresh_daily_cache_fetches_split_bars_and_builds_no_writer(monkeypatch):
+    from sakibdesk.momo import refresh_daily_cache
+    calls = []
+
+    def fake_fetch(root, symbols, start, end, cache_dir, **kwargs):
+        calls.append((root, tuple(symbols[:2]), start, end, cache_dir))
+        return {"SPY": 1}, []
+
+    monkeypatch.setattr("sakibdesk.backtest.rotating.fetch_split_daily", fake_fetch)
+    monkeypatch.setattr(
+        "sakibdesk.alpaca.PaperWriter",
+        lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("writer")))
+    written, missing = refresh_daily_cache(ROOT, "2026-12-24")
+    assert written == {"SPY": 1}
+    assert missing == []
+    assert calls
+    assert calls[0][3] == "2026-12-24"
+    assert calls[0][4].endswith(os.path.join("data", "backtest_cache"))
+    assert calls[0][2] < "2026-12-24"
+
+
+def test_cli_notify_warns_when_secrets_are_missing(monkeypatch, capsys):
+    import desk
+    saturday = datetime(2026, 12, 26, 14, 0, tzinfo=timezone.utc)
+    panel = _panel_through("2026-12-04")
+    _freeze_utc(monkeypatch, saturday)
+    monkeypatch.setattr(desk, "_notify_calendar", lambda today: None)
+    monkeypatch.setattr(
+        desk.SS, "missing_names",
+        lambda root, names: ["ALPACA_PAPER_KEY_ID", "ALPACA_PAPER_SECRET"])
+    called = []
+    monkeypatch.setattr(
+        "sakibdesk.momo.refresh_daily_cache",
+        lambda *_a, **_k: called.append("refresh"))
+    monkeypatch.setattr(
+        "sakibdesk.momo.cache_panel", lambda root, today: (panel, [], []))
+    published = {}
+    monkeypatch.setattr(
+        "sakibdesk.weekly.publish_weekly",
+        lambda *a, **k: published.update(k) or {
+            "message": k.get("warning") or "",
+            "path": "x", "delivery": {"skipped": "test"}, "orders_sent": 0,
+        })
+    monkeypatch.setattr(
+        "sakibdesk.alpaca.PaperWriter",
+        lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("writer")))
+    assert desk.main(["momo", "--notify"]) == 0
+    out = capsys.readouterr().out
+    assert called == []
+    assert published["stale"] is True
+    assert "secrets are missing" in published["warning"]
+    assert "2026-12-04" in published["warning"]
+    assert "2026-12-04" in out
 
 
 def test_review_compares_the_rule_and_does_not_change_config(tmp_path):
